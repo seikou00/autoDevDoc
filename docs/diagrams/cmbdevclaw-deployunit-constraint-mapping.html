@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DevClaw 与知识库清单配合机制</title>
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.js" defer></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #faf9f6;
+      --foreground: #292524;
+      --card: #ffffff;
+      --card-foreground: #292524;
+      --muted: #f5f3ef;
+      --muted-foreground: #746d65;
+      --border: #ddd9d2;
+      --viz-series-1: #5688c9;
+      --viz-series-2: #d18843;
+      --viz-series-3: #826bc2;
+      --viz-series-4: #4f9c78;
+      --shadow-soft: 0 6px 20px rgba(41, 37, 36, 0.08);
+      --shadow-strong: 0 18px 48px rgba(41, 37, 36, 0.12);
+      --font-size-base: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background:
+        radial-gradient(
+          circle at 8% 0%,
+          color-mix(in srgb, var(--viz-series-1) 9%, transparent),
+          transparent 34%
+        ),
+        radial-gradient(
+          circle at 92% 100%,
+          color-mix(in srgb, var(--viz-series-2) 8%, transparent),
+          transparent 32%
+        ),
+        var(--background);
+      color: var(--foreground);
+      font-family:
+        "PingFang SC",
+        "Microsoft YaHei",
+        "Noto Sans CJK SC",
+        system-ui,
+        sans-serif;
+      font-size: var(--font-size-base);
+      line-height: 1.5;
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    h2,
+    h3 {
+      color: var(--foreground);
+      font-weight: 500;
+    }
+
+    .text-muted {
+      color: var(--muted-foreground);
+    }
+
+    #cmbdevclaw-deployunit-constraint-mapping {
+      margin: 0 auto;
+      max-width: 1360px;
+    }
+
+    @media (max-width: 680px) {
+      body {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div id="cmbdevclaw-deployunit-constraint-mapping" class="dcm-root">
+  <section class="dcm-shell" aria-label="CMBDevClaw 与知识库清单配合机制">
+    <div class="dcm-board">
+      <section class="dcm-group dcm-group-host" aria-labelledby="dcm-host-title">
+        <div class="dcm-group-heading">
+          <h2 id="dcm-host-title">CMBDevClaw </h2>
+          <span class="text-muted">应用 · 项目模式</span>
+        </div>
+        <div class="dcm-group-grid dcm-grid-host">
+          <div class="dcm-node" id="dcm-a1">
+            <i data-lucide="refresh-cw" aria-hidden="true"></i>
+            <h3>同步知识库</h3>
+            <span class="text-muted">应用发起，拉取组织最新约束</span>
+          </div>
+          <div class="dcm-node" id="dcm-a2">
+            <i data-lucide="list-checks" aria-hidden="true"></i>
+            <h3>选择发布单元</h3>
+            <span class="text-muted">创建 Feature:勾选要使用的发布单元;绑定真实代码路径:localRepoPath </span>
+          </div>
+          <div class="dcm-node" id="dcm-a3">
+            <i data-lucide="play" aria-hidden="true"></i>
+            <h3>注入与运行</h3>
+            <span class="text-muted">sessionContext 注入系统提示词，展示加载状态</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="dcm-group dcm-group-hooks" aria-labelledby="dcm-hooks-title">
+        <div class="dcm-group-heading">
+          <h2 id="dcm-hooks-title">插件 </h2>
+          <span class="text-muted">配合通道 · board_config 注册</span>
+        </div>
+        <div class="dcm-group-grid dcm-grid-hooks">
+          <div class="dcm-node" id="dcm-b1">
+            <i data-lucide="folder-sync" aria-hidden="true"></i>
+            <h3><code>sync_agents</code></h3>
+            <span class="text-muted">克隆 / 更新 sys/ 缓存，解析并校验清单，回传支持的发布单元</span>
+          </div>
+          <div class="dcm-node" id="dcm-b2">
+            <i data-lucide="file-input" aria-hidden="true"></i>
+            <h3><code>render_session_context</code></h3>
+            <span class="text-muted">deployUnitId 索引清单 → 系统 + 单元约束，优先使用知识沉淀中的内容，没有选用真实代码路径中的Agents.md</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="dcm-group dcm-group-kb" aria-labelledby="dcm-kb-title">
+        <div class="dcm-group-heading">
+          <h2 id="dcm-kb-title">组织知识库</h2>
+          <span class="text-muted">agents 仓库 · git 集中维护</span>
+        </div>
+        <div class="dcm-group-grid dcm-grid-kb">
+          <div class="dcm-node dcm-node-json" id="dcm-c1">
+            <div class="dcm-json-title">
+              <i data-lucide="braces" aria-hidden="true"></i>
+              <h3><code>sys/agents.manifest.json</code></h3>
+            </div>
+            <pre class="dcm-json">{
+  <i>"schemaVersion"</i>: <s>"autobizdevops.agents.manifest.v1"</s>,
+  <i>"systems"</i>: [{
+    <i>"systemId"</i>: <s>"LF39"</s>,
+    <i>"description"</i>: <s>"市场系统"</s>,
+    <i>"agentsPath"</i>: <s>"LF39/AGENTS.md"</s>,
+    <i>"deployUnits"</i>: [{
+      <i>"deployUnitId"</i>: <s>"LF39.18_focusone_job"</s>,
+      <i>"description"</i>: <s>"中台导航定时任务后端服务"</s>,
+      <i>"agentsPath"</i>: <s>"LF3918中台导航/03_Backend_Services/services/focusone_job/serivce-doc-dependency-map.md"</s>
+    }]
+  }]
+}</pre>
+            <div class="dcm-chips">
+              <span class="dcm-chip">deployUnitId 发布单元id</span>
+              <span class="dcm-chip">agentsPath → sys/ 下约束文档</span>
+            </div>
+          </div>
+          <div class="dcm-node" id="dcm-c2">
+            <i data-lucide="file-text" aria-hidden="true"></i>
+            <h3>约束文档</h3>
+            <span class="text-muted">系统级 AGENTS.md — 注册路径: systems[].agentsPath</span>
+            <span class="text-muted">发布单元级 description.md — 注册路径:deployUnits[].agentsPath（缺失使用 &lt;真实代码路径(localRepoPath) &gt;/AGENTS.md 兜底）</span>
+          </div>
+        </div>
+      </section>
+
+      <svg class="dcm-overlay" aria-hidden="true">
+        <defs>
+          <marker
+            id="dcm-arrowhead"
+            markerHeight="9"
+            markerUnits="userSpaceOnUse"
+            markerWidth="9"
+            orient="auto"
+            refX="8"
+            refY="4.5"
+          >
+            <path d="M 0 0 L 9 4.5 L 0 9 Z"></path>
+          </marker>
+          <marker
+            id="dcm-arrowhead-soft"
+            markerHeight="9"
+            markerUnits="userSpaceOnUse"
+            markerWidth="9"
+            orient="auto"
+            refX="8"
+            refY="4.5"
+          >
+            <path d="M 0 0 L 9 4.5 L 0 9 Z"></path>
+          </marker>
+        </defs>
+      </svg>
+      <span class="dcm-step" id="dcm-s1">1</span>
+      <span class="dcm-step" id="dcm-s2">2</span>
+      <span class="dcm-step" id="dcm-s3">3</span>
+      <span class="dcm-step" id="dcm-s4">4</span>
+      <span class="dcm-step" id="dcm-s5">5</span>
+      <span class="dcm-step" id="dcm-s6">6</span>
+    </div>
+
+    <div class="dcm-legend">
+      <p><b>同步链路</b><span class="dcm-step dcm-step-inline">1</span>触发同步<span class="dcm-step dcm-step-inline">2</span>克隆 / 更新并校验清单<span class="dcm-step dcm-step-inline">3</span>回传可选发布单元列表</p>
+      <p><b>注入链路</b><span class="dcm-step dcm-step-inline">4</span>选中单元 + localRepoPath 发起注入<span class="dcm-step dcm-step-inline">5</span>按清单索引 · agentsPath 读取约束<span class="dcm-step dcm-step-inline">6</span>返回 sessionContext 与加载状态</p>
+    </div>
+  </section>
+</div>
+
+<style>
+  #cmbdevclaw-deployunit-constraint-mapping {
+    --dcm-host: var(--viz-series-1);
+    --dcm-hooks: var(--viz-series-4);
+    --dcm-kb: var(--viz-series-2);
+    --dcm-flow: #57534e;
+    --dcm-mono: "SF Mono", "SFMono-Regular", ui-monospace, "Menlo", "Consolas", monospace;
+    color: var(--foreground);
+    width: 100%;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-shell {
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 82%, var(--foreground));
+    border-radius: 20px;
+    box-shadow: var(--shadow-strong);
+    padding: 20px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-board {
+    display: grid;
+    gap: 56px;
+    grid-template-columns: 268px minmax(0, 1fr) 470px;
+    position: relative;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-group {
+    border: 1px solid color-mix(in srgb, var(--dcm-accent) 42%, var(--border));
+    border-left: 6px solid var(--dcm-accent);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--dcm-accent) 8%, var(--card));
+    box-shadow: var(--shadow-soft);
+    padding: 14px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-group-host { --dcm-accent: var(--dcm-host); }
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-group-hooks { --dcm-accent: var(--dcm-hooks); }
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-group-kb { --dcm-accent: var(--dcm-kb); }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-group-heading {
+    display: grid;
+    gap: 0;
+    margin-bottom: 14px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-group-heading h2 {
+    color: var(--dcm-accent);
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-group-heading span {
+    font-size: 0.85rem;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-group-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-grid-host {
+    gap: 52px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-grid-hooks {
+    gap: 116px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-grid-kb {
+    gap: 44px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-node {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--border) 88%, var(--foreground));
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(41, 37, 36, 0.07);
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    min-width: 0;
+    padding: 14px;
+    position: relative;
+    z-index: 1;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-node h3 {
+    font-size: 1rem;
+    font-weight: 650;
+    margin: 0;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-node h3 code {
+    font-family: var(--dcm-mono);
+    font-size: 0.9em;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-node .text-muted {
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-node > svg {
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--dcm-accent) 15%, transparent);
+    color: var(--dcm-accent);
+    height: 34px;
+    padding: 7px;
+    width: 34px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-json-title {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-json-title > svg {
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--dcm-accent) 15%, transparent);
+    color: var(--dcm-accent);
+    flex: none;
+    height: 30px;
+    padding: 6px;
+    width: 30px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-node-json {
+    border: 2px solid var(--dcm-accent);
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--dcm-accent) 18%, transparent);
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-json {
+    background: color-mix(in srgb, var(--muted) 70%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+    border-radius: 8px;
+    color: var(--muted-foreground);
+    font-family: var(--dcm-mono);
+    font-size: 0.7rem;
+    line-height: 1.55;
+    margin: 2px 0 0;
+    overflow-x: auto;
+    padding: 10px 12px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-json i {
+    color: color-mix(in srgb, var(--dcm-kb) 78%, var(--foreground));
+    font-style: normal;
+    font-weight: 650;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-json s {
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-chip {
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+    border: 1px solid color-mix(in srgb, var(--dcm-accent) 38%, var(--border));
+    border-radius: 999px;
+    color: var(--muted-foreground);
+    font-size: 0.78rem;
+    padding: 2px 9px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-overlay {
+    height: 100%;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
+    position: absolute;
+    width: 100%;
+    z-index: 2;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-overlay marker#dcm-arrowhead path {
+    fill: var(--dcm-flow);
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-overlay marker#dcm-arrowhead-soft path {
+    fill: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-flow-path {
+    fill: none;
+    marker-end: url("#dcm-arrowhead");
+    stroke: var(--dcm-flow);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-flow-soft {
+    fill: none;
+    marker-end: url("#dcm-arrowhead-soft");
+    stroke: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+    stroke-dasharray: 5 5;
+    stroke-linecap: round;
+    stroke-width: 1.8;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-step {
+    align-items: center;
+    background: var(--foreground);
+    border: 2px solid var(--card);
+    border-radius: 999px;
+    color: var(--card);
+    display: inline-flex;
+    font-family: var(--dcm-mono);
+    font-size: 11px;
+    font-weight: 650;
+    height: 20px;
+    justify-content: center;
+    width: 20px;
+    z-index: 3;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-board > .dcm-step {
+    pointer-events: none;
+    position: absolute;
+    transform: translate(-50%, -50%);
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-legend {
+    display: grid;
+    gap: 2px;
+    justify-items: center;
+    margin-top: 18px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-legend p {
+    align-items: center;
+    color: var(--muted-foreground);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.88rem;
+    gap: 6px 8px;
+    justify-content: center;
+    margin: 0;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-legend b {
+    color: var(--foreground);
+    font-weight: 650;
+    margin-right: 2px;
+  }
+
+  #cmbdevclaw-deployunit-constraint-mapping .dcm-step-inline {
+    border: 0;
+    height: 17px;
+    width: 17px;
+  }
+
+  @media (max-width: 1150px) {
+    #cmbdevclaw-deployunit-constraint-mapping .dcm-board {
+      gap: 14px;
+      grid-template-columns: 1fr;
+    }
+
+    #cmbdevclaw-deployunit-constraint-mapping .dcm-grid-host,
+    #cmbdevclaw-deployunit-constraint-mapping .dcm-grid-hooks,
+    #cmbdevclaw-deployunit-constraint-mapping .dcm-grid-kb {
+      gap: 12px;
+    }
+
+    #cmbdevclaw-deployunit-constraint-mapping .dcm-overlay,
+    #cmbdevclaw-deployunit-constraint-mapping .dcm-board > .dcm-step {
+      display: none;
+    }
+  }
+</style>
+<script>
+  window.addEventListener("DOMContentLoaded", () => {
+    if (window.lucide) {
+      window.lucide.createIcons({
+        attrs: {
+          "stroke-width": 1.8
+        }
+      })
+    }
+
+    const board = document.querySelector("#cmbdevclaw-deployunit-constraint-mapping .dcm-board")
+    const overlay = document.querySelector("#cmbdevclaw-deployunit-constraint-mapping .dcm-overlay")
+
+    // fa/fb：出线边与入线边；ofA/ofB：出入点相对卡片中线的偏移（半高比例，负值向上）
+    // straight：正向连线走纯水平直线，两端共用同一绝对 y（由起点卡片中线 + oy*半高确定），数字压在线上
+    const flows = [
+      { from: "dcm-a1", to: "dcm-b1", straight: true, oy: -0.35, step: "dcm-s1" },
+      { from: "dcm-b1", to: "dcm-c1", straight: true, oy: 0.2, step: "dcm-s2" },
+      { from: "dcm-b1", to: "dcm-a2", fa: "left", fb: "right", ofA: 0.45, ofB: -0.35, step: "dcm-s3" },
+      { from: "dcm-a2", to: "dcm-b2", straight: true, oy: 0.4, step: "dcm-s4" },
+      { from: "dcm-b2", to: "dcm-c1", straight: true, oy: -0.24, step: "dcm-s5" },
+      { from: "dcm-b2", to: "dcm-a3", fa: "left", fb: "right", ofA: 0.5, ofB: 0, step: "dcm-s6" },
+      { from: "dcm-c1", to: "dcm-c2", kind: "v", soft: true }
+    ]
+
+    const paths = flows.map((flow) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", "path")
+      el.setAttribute("class", flow.soft ? "dcm-flow-soft" : "dcm-flow-path")
+      overlay.appendChild(el)
+      return { flow, el }
+    })
+
+    const rectOf = (id, boardRect) => {
+      const rect = document.getElementById(id).getBoundingClientRect()
+      return {
+        left: rect.left - boardRect.left,
+        right: rect.right - boardRect.left,
+        top: rect.top - boardRect.top,
+        bottom: rect.bottom - boardRect.top,
+        cx: rect.left - boardRect.left + rect.width / 2,
+        cy: rect.top - boardRect.top + rect.height / 2,
+        hh: rect.height / 2
+      }
+    }
+
+    // 直角圆角折线：水平出线 → 列间中线转折 → 水平进入目标边
+    const elbowH = (x0, y0, x1, y1) => {
+      if (Math.abs(y1 - y0) < 2) {
+        return { d: `M ${x0} ${y0} L ${x1} ${y1}`, mx: (x0 + x1) / 2, my: y0 - 14 }
+      }
+      const midX = (x0 + x1) / 2
+      const dx = Math.sign(x1 - x0)
+      const dy = Math.sign(y1 - y0)
+      const r = Math.max(2, Math.min(12, Math.abs(x1 - x0) / 2 - 2, Math.abs(y1 - y0) / 2))
+      return {
+        d: [
+          `M ${x0} ${y0}`,
+          `H ${midX - dx * r}`,
+          `Q ${midX} ${y0} ${midX} ${y0 + dy * r}`,
+          `V ${y1 - dy * r}`,
+          `Q ${midX} ${y1} ${midX + dx * r} ${y1}`,
+          `H ${x1}`
+        ].join(" "),
+        mx: midX,
+        my: (y0 + y1) / 2
+      }
+    }
+
+    const updateFlows = () => {
+      const boardRect = board.getBoundingClientRect()
+      overlay.setAttribute("viewBox", `0 0 ${boardRect.width} ${boardRect.height}`)
+      for (const { flow, el } of paths) {
+        const a = rectOf(flow.from, boardRect)
+        const b = rectOf(flow.to, boardRect)
+        if (flow.kind === "v") {
+          el.setAttribute("d", `M ${a.cx} ${a.bottom + 2} L ${b.cx} ${b.top - 8}`)
+          continue
+        }
+        if (flow.straight) {
+          // 纯水平直线：两端同一 y（起点中线 + oy*半高，钳制到两卡纵向重叠区），数字正压线上
+          const sx0 = a.right + 2
+          const sx1 = b.left - 9
+          const lo = Math.max(a.top, b.top) + 12
+          const hi = Math.min(a.bottom, b.bottom) - 12
+          const sy = Math.max(lo, Math.min(hi, a.cy + flow.oy * a.hh))
+          el.setAttribute("d", `M ${sx0} ${sy} L ${sx1} ${sy}`)
+          if (flow.step) {
+            const step = document.getElementById(flow.step)
+            if (step) {
+              step.style.left = `${(sx0 + sx1) / 2}px`
+              step.style.top = `${sy}px`
+            }
+          }
+          continue
+        }
+        const x0 = flow.fa === "right" ? a.right + 2 : a.left - 2
+        const y0 = a.cy + flow.ofA * a.hh
+        const x1 = flow.fb === "left" ? b.left - 9 : b.right + 9
+        const y1 = b.cy + flow.ofB * b.hh
+        const built = elbowH(x0, y0, x1, y1)
+        el.setAttribute("d", built.d)
+        if (flow.step) {
+          const step = document.getElementById(flow.step)
+          if (step) {
+            step.style.left = `${built.mx}px`
+            step.style.top = `${built.my}px`
+          }
+        }
+      }
+    }
+
+    let flowFrame
+    const scheduleFlowUpdate = () => {
+      window.cancelAnimationFrame(flowFrame)
+      flowFrame = window.requestAnimationFrame(updateFlows)
+    }
+
+    scheduleFlowUpdate()
+    window.addEventListener("resize", scheduleFlowUpdate)
+
+    if ("ResizeObserver" in window) {
+      const flowResizeObserver = new ResizeObserver(scheduleFlowUpdate)
+      flowResizeObserver.observe(board)
+    }
+  })
+</script>
+</body>
+</html>

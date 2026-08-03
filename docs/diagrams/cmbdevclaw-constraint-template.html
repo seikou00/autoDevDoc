@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>完整约束模版与标记</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #faf9f6;
+      --foreground: #292524;
+      --card: #ffffff;
+      --card-foreground: #292524;
+      --muted: #f5f3ef;
+      --muted-foreground: #746d65;
+      --border: #ddd9d2;
+      --viz-series-1: #5688c9;
+      --viz-series-2: #d18843;
+      --viz-series-3: #826bc2;
+      --viz-series-4: #4f9c78;
+      --shadow-soft: 0 6px 20px rgba(41, 37, 36, 0.08);
+      --shadow-strong: 0 18px 48px rgba(41, 37, 36, 0.12);
+      --font-size-base: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background:
+        radial-gradient(
+          circle at 8% 0%,
+          color-mix(in srgb, var(--viz-series-3) 9%, transparent),
+          transparent 34%
+        ),
+        radial-gradient(
+          circle at 92% 100%,
+          color-mix(in srgb, var(--viz-series-4) 8%, transparent),
+          transparent 32%
+        ),
+        var(--background);
+      color: var(--foreground);
+      font-family:
+        "PingFang SC",
+        "Microsoft YaHei",
+        "Noto Sans CJK SC",
+        system-ui,
+        sans-serif;
+      font-size: var(--font-size-base);
+      line-height: 1.5;
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    h2,
+    h3 {
+      color: var(--foreground);
+      font-weight: 500;
+    }
+
+    .text-muted {
+      color: var(--muted-foreground);
+    }
+
+    #cmbdevclaw-constraint-template {
+      margin: 0 auto;
+      max-width: 1280px;
+    }
+
+    @media (max-width: 680px) {
+      body {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div id="cmbdevclaw-constraint-template" class="sct-root">
+  <section class="sct-shell" aria-label="完整约束模版与标记">
+    <div class="sct-wrap">
+      <article class="sct-doc" aria-label="sessionContext 约束模版">
+        <header class="sct-doc-title">
+          <h2><code># 统一 Agent 指令</code></h2>
+          <span class="text-muted">sessionContext · 注入项目模式系统提示词</span>
+        </header>
+
+        <section class="sct-block sct-scope">
+          <div class="sct-tag">&lt;SCOPE&gt;<em>① 适用范围</em><span class="sct-badge">1</span></div>
+          <div class="sct-body">
+            <p class="sct-lede">工程映射统一入口：执行任务前先确认映射，开发与排查优先在映射路径内进行</p>
+            <div class="sct-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>引用范围</th>
+                    <th>deployUnitId<span class="sct-badge">3</span></th>
+                    <th>代码地址（localRepoPath）<span class="sct-badge">2</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>会话工作区指令</td>
+                    <td><a>会话工作区</a><span class="sct-anchor-chip">→ #会话工作区指令</span></td>
+                    <td><code>/work/session</code></td>
+                  </tr>
+                  <tr>
+                    <td>中台导航定时任务后端服务</td>
+                    <td><a>LF39.18_focusone_job</a><span class="sct-anchor-chip" id="sct-jump-unit">→ #lf3918_focusone_job 中台导航定时任务后端服务</span></td>
+                    <td><code>/repo/focusone_job</code></td>
+                  </tr>
+                  <tr>
+                    <td>财富工作室前端</td>
+                    <td><a>LF39.18_wealthoffice</a><span class="sct-anchor-chip sct-anchor-chip-sys" id="sct-jump-sys">→ #sys-LF39（系统级）</span></td>
+                    <td><code>/repo/wealthoffice</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="sct-tag">&lt;/SCOPE&gt;</div>
+        </section>
+
+        <div class="sct-protocol text-muted">
+          ## 必须执行的启动协议 · 指令优先级 · 最终回复清单 —— 固定约束内容，紧随 <code>&lt;/SCOPE&gt;</code>。
+        </div>
+
+        <section class="sct-block sct-system">
+          <div class="sct-tag" id="sct-target-sys">&lt;SYSTEM <b>id="sys-LF39"</b> system="LF39（市场W+系统）"&gt;<span class="sct-badge">1</span></div>
+          <div class="sct-body">
+            <p>系统级 AGENTS.md 全文 —— 架构原则 · 领域模型 · 跨服务原则 · 组织级强约束</p>
+            <div class="sct-chips">
+              <span class="sct-chip">发布单元注入自动带入</span>
+              <span class="sct-chip">按 systemId 去重</span>
+            </div>
+          </div>
+          <div class="sct-tag">&lt;/SYSTEM&gt;</div>
+        </section>
+
+        <section class="sct-block sct-unit">
+          <div class="sct-tag">&lt;UNIT <b>id="unit-section"</b> unit="单元级"&gt;<span class="sct-badge">1</span></div>
+          <div class="sct-body">
+            <div class="sct-heading">
+              <code>## 会话工作区指令</code>
+              <span class="sct-target-chip">索引位置</span>
+            </div>
+            <p class="text-muted">工作区 AGENTS.md 全文（固定位置）</p>
+            <div class="sct-heading" id="sct-target-unit">
+              <code>## LF39.18_focusone_job（中台导航定时任务后端服务）</code>
+              <span class="sct-target-chip">索引位置</span>
+            </div>
+            <p class="text-muted">发布单元级 service-doc-dependency-map.md 全文（知识沉淀存在，则不加载用户本地路径的Agents.md）</p>
+            <div class="sct-chips">
+              <span class="sct-chip">## 标题与 ① 适用范围里面的一致</span>
+              <span class="sct-chip">同一文件只注入一次（工作区与单元去重）</span>
+            </div>
+          </div>
+          <div class="sct-tag">&lt;/UNIT&gt;</div>
+        </section>
+
+        <section class="sct-block sct-domain">
+          <div class="sct-tag">&lt;DOMAIN_CONTEXT <b>id="domain-context"</b> scope="项目级领域词汇表"&gt;<span class="sct-badge">1</span></div>
+          <div class="sct-body">
+            <p>CONTEXT.md 全文 —— 项目级领域术语与代码映射</p>
+            <div class="sct-chips">
+              <span class="sct-chip">独立于发布单元选择</span>
+              <span class="sct-chip">specs / plan 阶段回写维护</span>
+              <span class="sct-chip">固定最后</span>
+            </div>
+          </div>
+          <div class="sct-tag">&lt;/DOMAIN_CONTEXT&gt;</div>
+        </section>
+      </article>
+
+      <aside class="sct-notes" aria-label="标记的作用">
+        <div class="sct-notes-title">
+          <h2>标记的作用</h2>
+          <span>定位区域 · 绑定代码 </span>
+        </div>
+
+        <div class="sct-note">
+          <div class="sct-note-head"><span class="sct-badge">1</span><h3>区域定位</h3></div>
+          <span class="text-muted">每层约束由一对裸 XML 标签外包，前后空行独立成块；id 属性成为标记点，正文自带 #/## 标题被包进标签内，不影响结构标记。</span>
+        </div>
+
+        <div class="sct-note">
+          <div class="sct-note-head"><span class="sct-badge">2</span><h3>单元 ↔ 真实代码</h3></div>
+          <span class="text-muted">SCOPE 是映射发布单元与代码所在真实路径，主要格式：deployUnitId · 发布单元作用简述 · 本地代码地址。</span>
+        </div>
+
+        <div class="sct-note">
+          <div class="sct-note-head"><span class="sct-badge">3</span><h3>索引定位</h3></div>
+          <span class="text-muted">表内 [deployUnitId](#slug) 指向 UNIT 中同一个标题；单元无独立正文时回退指向 &lt;SYSTEM id="sys-…"&gt;。</span>
+          <span class="sct-legend">
+            <i class="sct-line sct-line-unit"></i>跳至单元 ## 标题
+            <i class="sct-line sct-line-sys"></i> 没有对应的发布单元则索引至系统段
+          </span>
+        </div>
+      </aside>
+
+      <svg class="sct-overlay" aria-hidden="true">
+        <defs>
+          <marker
+            id="sct-arrowhead-unit"
+            markerHeight="9"
+            markerUnits="userSpaceOnUse"
+            markerWidth="9"
+            orient="auto"
+            refX="8"
+            refY="4.5"
+          >
+            <path d="M 0 0 L 9 4.5 L 0 9 Z" fill="var(--viz-series-3)"></path>
+          </marker>
+          <marker
+            id="sct-arrowhead-sys"
+            markerHeight="9"
+            markerUnits="userSpaceOnUse"
+            markerWidth="9"
+            orient="auto"
+            refX="8"
+            refY="4.5"
+          >
+            <path d="M 0 0 L 9 4.5 L 0 9 Z" fill="var(--viz-series-2)"></path>
+          </marker>
+        </defs>
+        <path class="sct-arrow sct-arrow-unit"></path>
+        <path class="sct-arrow sct-arrow-sys"></path>
+      </svg>
+    </div>
+  </section>
+</div>
+
+<style>
+  #cmbdevclaw-constraint-template {
+    --sct-scope: var(--viz-series-1);
+    --sct-system: var(--viz-series-2);
+    --sct-unit: var(--viz-series-3);
+    --sct-domain: var(--viz-series-4);
+    --sct-mono: "SF Mono", "SFMono-Regular", ui-monospace, "Menlo", "Consolas", monospace;
+    color: var(--foreground);
+    width: 100%;
+  }
+
+  #cmbdevclaw-constraint-template .sct-shell {
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 82%, var(--foreground));
+    border-radius: 20px;
+    box-shadow: var(--shadow-strong);
+    padding: 16px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-wrap {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    padding-left: 56px;
+    position: relative;
+  }
+
+  #cmbdevclaw-constraint-template .sct-doc {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--border) 86%, var(--foreground));
+    border-radius: 16px;
+    box-shadow: var(--shadow-soft);
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    padding: 18px 20px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-doc-title {
+    align-items: baseline;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding-bottom: 10px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-doc-title h2 {
+    font-size: 1.15rem;
+    font-weight: 650;
+    margin: 0;
+  }
+
+  #cmbdevclaw-constraint-template .sct-doc-title h2 code {
+    font-family: var(--sct-mono);
+  }
+
+  #cmbdevclaw-constraint-template .sct-block {
+    border: 1px solid color-mix(in srgb, var(--sct-accent) 42%, var(--border));
+    border-left: 5px solid var(--sct-accent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--sct-accent) 7%, var(--card));
+    display: grid;
+    gap: 8px;
+    padding: 12px 14px;
+    position: relative;
+  }
+
+  #cmbdevclaw-constraint-template .sct-scope { --sct-accent: var(--sct-scope); }
+  #cmbdevclaw-constraint-template .sct-system { --sct-accent: var(--sct-system); }
+  #cmbdevclaw-constraint-template .sct-unit { --sct-accent: var(--sct-unit); }
+  #cmbdevclaw-constraint-template .sct-domain { --sct-accent: var(--sct-domain); }
+
+  #cmbdevclaw-constraint-template .sct-tag {
+    color: var(--sct-accent);
+    font-family: var(--sct-mono);
+    font-size: 0.95rem;
+    font-weight: 650;
+  }
+
+  #cmbdevclaw-constraint-template .sct-tag em {
+    color: color-mix(in srgb, var(--sct-accent) 72%, var(--foreground));
+    font-size: 0.85rem;
+    font-style: normal;
+    font-weight: 500;
+    margin-left: 8px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-tag b {
+    background: color-mix(in srgb, var(--sct-accent) 16%, transparent);
+    border-radius: 6px;
+    font-weight: 700;
+    padding: 1px 5px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-body {
+    display: grid;
+    font-size: 0.95rem;
+    gap: 8px;
+    padding-left: 12px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-body p {
+    margin: 0;
+  }
+
+  #cmbdevclaw-constraint-template .sct-lede {
+    color: var(--muted-foreground);
+    font-size: 0.9rem;
+  }
+
+  #cmbdevclaw-constraint-template .sct-table-scroll {
+    overflow-x: auto;
+  }
+
+  #cmbdevclaw-constraint-template table {
+    border-collapse: collapse;
+    font-size: 0.88rem;
+    min-width: 520px;
+    width: 100%;
+  }
+
+  #cmbdevclaw-constraint-template th,
+  #cmbdevclaw-constraint-template td {
+    border: 1px solid color-mix(in srgb, var(--border) 90%, var(--foreground));
+    padding: 6px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  #cmbdevclaw-constraint-template th {
+    background: color-mix(in srgb, var(--sct-scope) 10%, var(--card));
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  #cmbdevclaw-constraint-template td code,
+  #cmbdevclaw-constraint-template .sct-protocol code {
+    font-family: var(--sct-mono);
+    font-size: 0.92em;
+  }
+
+  #cmbdevclaw-constraint-template td a {
+    color: var(--sct-scope);
+    font-family: var(--sct-mono);
+    font-weight: 600;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-anchor-chip {
+    color: var(--sct-unit);
+    display: block;
+    font-family: var(--sct-mono);
+    font-size: 0.78rem;
+    margin-top: 2px;
+    white-space: nowrap;
+  }
+
+  #cmbdevclaw-constraint-template .sct-anchor-chip-sys {
+    color: var(--sct-system);
+  }
+
+  #cmbdevclaw-constraint-template .sct-protocol {
+    border: 1px dashed color-mix(in srgb, var(--border) 70%, var(--foreground));
+    border-radius: 10px;
+    font-size: 0.88rem;
+    padding: 8px 12px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-heading {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-heading code {
+    font-family: var(--sct-mono);
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
+  #cmbdevclaw-constraint-template .sct-target-chip {
+    background: color-mix(in srgb, var(--sct-accent) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sct-accent) 45%, var(--border));
+    border-radius: 999px;
+    color: color-mix(in srgb, var(--sct-accent) 80%, var(--foreground));
+    font-size: 0.75rem;
+    padding: 1px 8px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-chip {
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sct-accent) 38%, var(--border));
+    border-radius: 999px;
+    color: var(--muted-foreground);
+    font-size: 0.8rem;
+    padding: 2px 9px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-badge {
+    align-items: center;
+    background: var(--foreground);
+    border-radius: 999px;
+    color: var(--card);
+    display: inline-flex;
+    font-family: var(--sct-mono);
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 650;
+    height: 16px;
+    justify-content: center;
+    margin-left: 7px;
+    vertical-align: 2px;
+    width: 16px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-notes {
+    align-content: start;
+    display: grid;
+    gap: 10px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-notes-title {
+    display: grid;
+    gap: 2px;
+    padding: 4px 2px 6px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-notes-title h2 {
+    color: var(--viz-series-4);
+    font-size: 1.35em;
+    font-weight: 750;
+    margin: 0;
+  }
+
+  #cmbdevclaw-constraint-template .sct-notes-title span {
+    color: color-mix(in srgb, var(--muted-foreground) 76%, var(--viz-series-4));
+    font-size: 0.92rem;
+  }
+
+  #cmbdevclaw-constraint-template .sct-note {
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 84%, transparent);
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(41, 37, 36, 0.07);
+    display: grid;
+    font-size: 0.9rem;
+    gap: 6px;
+    padding: 14px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-note-head {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-note-head .sct-badge {
+    margin-left: 0;
+  }
+
+  #cmbdevclaw-constraint-template .sct-note-head h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  #cmbdevclaw-constraint-template .sct-legend {
+    align-items: center;
+    color: var(--muted-foreground);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    gap: 4px 10px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-line {
+    border-top: 2.4px solid;
+    display: inline-block;
+    margin-right: 4px;
+    vertical-align: 3px;
+    width: 18px;
+  }
+
+  #cmbdevclaw-constraint-template .sct-line-unit {
+    border-color: var(--viz-series-3);
+  }
+
+  #cmbdevclaw-constraint-template .sct-line-sys {
+    border-color: var(--viz-series-2);
+  }
+
+  #cmbdevclaw-constraint-template .sct-overlay {
+    height: 100%;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
+    position: absolute;
+    width: 100%;
+    z-index: 3;
+  }
+
+  #cmbdevclaw-constraint-template .sct-arrow {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2.4;
+    vector-effect: non-scaling-stroke;
+  }
+
+  #cmbdevclaw-constraint-template .sct-arrow-unit {
+    marker-end: url("#sct-arrowhead-unit");
+    stroke: var(--viz-series-3);
+  }
+
+  #cmbdevclaw-constraint-template .sct-arrow-sys {
+    marker-end: url("#sct-arrowhead-sys");
+    stroke: var(--viz-series-2);
+  }
+
+  @media (max-width: 980px) {
+    #cmbdevclaw-constraint-template .sct-wrap {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 560px) {
+    #cmbdevclaw-constraint-template .sct-wrap {
+      padding-left: 0;
+    }
+
+    #cmbdevclaw-constraint-template .sct-overlay {
+      display: none;
+    }
+  }
+</style>
+<script>
+  window.addEventListener("DOMContentLoaded", () => {
+    const wrap = document.querySelector(".sct-wrap")
+    const overlay = document.querySelector(".sct-overlay")
+    const routes = [
+      { from: "#sct-jump-unit", to: "#sct-target-unit", path: ".sct-arrow-unit", gutterX: 40 },
+      { from: "#sct-jump-sys", to: "#sct-target-sys", path: ".sct-arrow-sys", gutterX: 18 }
+    ]
+
+    const updateAnchorArrows = () => {
+      const wrapRect = wrap.getBoundingClientRect()
+      overlay.setAttribute("viewBox", `0 0 ${wrapRect.width} ${wrapRect.height}`)
+      for (const route of routes) {
+        const fromEl = document.querySelector(route.from)
+        const toEl = document.querySelector(route.to)
+        const pathEl = document.querySelector(route.path)
+        if (!fromEl || !toEl || !pathEl) continue
+        const fromRect = fromEl.getBoundingClientRect()
+        const toRect = toEl.getBoundingClientRect()
+        const startX = fromRect.left - wrapRect.left - 6
+        const startY = fromRect.top - wrapRect.top + fromRect.height / 2
+        const endX = toRect.left - wrapRect.left - 8
+        const endY = toRect.top - wrapRect.top + toRect.height / 2
+        const gutterX = route.gutterX
+        const radius = 12
+        pathEl.setAttribute("d", [
+          `M ${startX} ${startY}`,
+          `H ${gutterX + radius}`,
+          `Q ${gutterX} ${startY} ${gutterX} ${startY + radius}`,
+          `V ${endY - radius}`,
+          `Q ${gutterX} ${endY} ${gutterX + radius} ${endY}`,
+          `H ${endX}`
+        ].join(" "))
+      }
+    }
+
+    let arrowFrame
+    const scheduleAnchorArrowUpdate = () => {
+      window.cancelAnimationFrame(arrowFrame)
+      arrowFrame = window.requestAnimationFrame(updateAnchorArrows)
+    }
+
+    scheduleAnchorArrowUpdate()
+    window.addEventListener("resize", scheduleAnchorArrowUpdate)
+
+    if ("ResizeObserver" in window) {
+      const arrowResizeObserver = new ResizeObserver(scheduleAnchorArrowUpdate)
+      arrowResizeObserver.observe(wrap)
+    }
+  })
+</script>
+</body>
+</html>

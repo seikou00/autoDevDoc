@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AutoBizDevOps 研发看板流程</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #faf9f6;
+      --foreground: #292524;
+      --card: #ffffff;
+      --card-foreground: #292524;
+      --muted: #f5f3ef;
+      --muted-foreground: #746d65;
+      --border: #ddd9d2;
+      --viz-series-1: #5688c9;
+      --viz-series-2: #d18843;
+      --viz-series-3: #826bc2;
+      --viz-series-4: #4f9c78;
+      --shadow-soft: 0 6px 20px rgba(41, 37, 36, 0.08);
+      --shadow-strong: 0 18px 48px rgba(41, 37, 36, 0.12);
+      --font-size-base: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background:
+        radial-gradient(
+          circle at 8% 0%,
+          color-mix(in srgb, var(--viz-series-1) 9%, transparent),
+          transparent 34%
+        ),
+        radial-gradient(
+          circle at 92% 100%,
+          color-mix(in srgb, var(--viz-series-4) 8%, transparent),
+          transparent 32%
+        ),
+        var(--background);
+      color: var(--foreground);
+      font-family:
+        "PingFang SC",
+        "Microsoft YaHei",
+        "Noto Sans CJK SC",
+        system-ui,
+        sans-serif;
+      font-size: var(--font-size-base);
+      line-height: 1.5;
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    h2,
+    h3 {
+      color: var(--foreground);
+      font-weight: 500;
+    }
+
+    .text-muted {
+      color: var(--muted-foreground);
+    }
+
+    #cmbdevclaw-kanban-flow {
+      margin: 0 auto;
+      max-width: 1440px;
+    }
+
+    @media (max-width: 680px) {
+      body {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div id="cmbdevclaw-kanban-flow" class="kbf-root">
+  <section class="kbf-shell" aria-label="AutoBizDevOps 研发看板流程">
+    <header class="kbf-header">
+      <h1>AutoBizDevOps 研发看板流程</h1>
+      <span class="text-muted">每个节点用 checkpoint 串起来；产物统一落在 FEATURE_DIR；阶段完成后再进入下一段。</span>
+    </header>
+
+    <div class="kbf-board">
+      <section class="kbf-group kbf-group-biz" aria-labelledby="kbf-biz-title">
+        <h2 id="kbf-biz-title">Biz</h2>
+        <div class="kbf-group-grid kbf-grid-one">
+          <div class="kbf-node" id="kbf-discuss">
+            <h3>需求澄清</h3>
+            <code>PRD_DISCUSS.md</code>
+            <span class="text-muted">收敛问题、假设、边界</span>
+          </div>
+          <div class="kbf-node" id="kbf-prd">
+            <h3>PRD 生成</h3>
+            <code>PRD.md</code>
+            <span class="text-muted">生成正式需求文档</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="kbf-group kbf-group-dev" aria-labelledby="kbf-dev-title">
+        <h2 id="kbf-dev-title">Dev</h2>
+        <div class="kbf-group-grid kbf-grid-four">
+          <div class="kbf-node" id="kbf-spec">
+            <h3>行为规格</h3>
+            <code>proposal.md</code>
+            <code>specs/**/*.md</code>
+          </div>
+          <div class="kbf-node" id="kbf-design">
+            <h3>技术设计</h3>
+            <code>design.md</code>
+            <code>PLAN.md</code>
+          </div>
+          <div class="kbf-node" id="kbf-code">
+            <h3>代码实现</h3>
+            <span class="kbf-note">修改 CODE_WORKSPACE</span>
+            <span class="text-muted">推进到 code_done</span>
+          </div>
+          <div class="kbf-cell-empty" aria-hidden="true"></div>
+          <div class="kbf-node" id="kbf-review">
+            <h3>实现评审</h3>
+            <code>REQUIREMENTS_EVAL.md</code>
+          </div>
+          <div class="kbf-node" id="kbf-utest">
+            <h3>单元测试</h3>
+            <code>UNIT_TEST_REPORT.md</code>
+            <code>test-output.log</code>
+          </div>
+          <div class="kbf-node" id="kbf-e2e">
+            <h3>E2E 测试</h3>
+            <code>E2E_REPORT.md</code>
+            <code>e2e-run.log</code>
+          </div>
+          <div class="kbf-node" id="kbf-verify">
+            <h3>验收汇总</h3>
+            <code>VERIFY_REPORT.md</code>
+            <span class="text-muted">可回流 needs_fix</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="kbf-group kbf-group-ops" aria-labelledby="kbf-ops-title">
+        <h2 id="kbf-ops-title">Ops</h2>
+        <div class="kbf-group-grid kbf-grid-one">
+          <div class="kbf-node" id="kbf-cicd">
+            <h3>CI/CD</h3>
+            <code>CICD_CHECKLIST.md</code>
+            <code>PR_BODY.md</code>
+          </div>
+          <div class="kbf-node" id="kbf-archive">
+            <h3>归档</h3>
+            <span class="kbf-note">archived</span>
+            <span class="text-muted">Feature 进入终态</span>
+          </div>
+        </div>
+      </section>
+
+      <svg class="kbf-overlay" aria-hidden="true">
+        <defs>
+          <marker
+            id="kbf-arrowhead"
+            markerHeight="9"
+            markerUnits="userSpaceOnUse"
+            markerWidth="9"
+            orient="auto"
+            refX="8"
+            refY="4.5"
+          >
+            <path d="M 0 0 L 9 4.5 L 0 9 Z"></path>
+          </marker>
+          <marker
+            id="kbf-arrowhead-alert"
+            markerHeight="10"
+            markerUnits="userSpaceOnUse"
+            markerWidth="10"
+            orient="auto"
+            refX="9"
+            refY="5"
+          >
+            <path d="M 0 0 L 10 5 L 0 10 Z"></path>
+          </marker>
+        </defs>
+      </svg>
+    </div>
+
+    <p class="kbf-footnote text-muted">
+      needs_fix：E2E 或验收发现问题时，回流到讨论、PRD、规格、计划、代码或 CI/CD 中合适的阶段。
+    </p>
+  </section>
+</div>
+
+<style>
+  #cmbdevclaw-kanban-flow {
+    --kbf-biz: var(--viz-series-1);
+    --kbf-dev: var(--viz-series-4);
+    --kbf-ops: var(--viz-series-2);
+    --kbf-flow: #57534e;
+    --kbf-alert: #c8433f;
+    --kbf-mono: "SF Mono", "SFMono-Regular", ui-monospace, "Menlo", "Consolas", monospace;
+    color: var(--foreground);
+    width: 100%;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-shell {
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 82%, var(--foreground));
+    border-radius: 20px;
+    box-shadow: var(--shadow-strong);
+    padding: 20px;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-header {
+    display: grid;
+    gap: 2px;
+    padding: 0 4px 14px;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-header h1 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-header span {
+    font-size: 0.92rem;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-board {
+    display: grid;
+    gap: 18px;
+    grid-template-columns: 212px minmax(0, 1fr) 212px;
+    padding-bottom: 64px;
+    position: relative;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-group {
+    border: 1px solid color-mix(in srgb, var(--kbf-accent) 42%, var(--border));
+    border-left: 6px solid var(--kbf-accent);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--kbf-accent) 8%, var(--card));
+    box-shadow: var(--shadow-soft);
+    padding: 14px;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-group-biz { --kbf-accent: var(--kbf-biz); }
+  #cmbdevclaw-kanban-flow .kbf-group-dev { --kbf-accent: var(--kbf-dev); }
+  #cmbdevclaw-kanban-flow .kbf-group-ops { --kbf-accent: var(--kbf-ops); }
+
+  #cmbdevclaw-kanban-flow .kbf-group h2 {
+    color: var(--kbf-accent);
+    font-family: var(--kbf-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 0 0 12px;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-group-grid {
+    display: grid;
+    gap: 44px 34px;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-grid-one {
+    grid-template-columns: 1fr;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-grid-four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-node {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--border) 88%, var(--foreground));
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(41, 37, 36, 0.07);
+    display: grid;
+    align-content: start;
+    gap: 5px;
+    min-height: 122px;
+    min-width: 0;
+    padding: 14px;
+    position: relative;
+    z-index: 1;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-node h3 {
+    font-size: 1rem;
+    font-weight: 650;
+    margin: 0;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-node code {
+    font-family: var(--kbf-mono);
+    font-size: 0.78rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-node .kbf-note {
+    font-size: 0.85rem;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-node .text-muted {
+    font-size: 0.85rem;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-overlay {
+    height: 100%;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
+    position: absolute;
+    width: 100%;
+    z-index: 2;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-overlay marker#kbf-arrowhead path {
+    fill: var(--kbf-flow);
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-overlay marker#kbf-arrowhead-alert path {
+    fill: var(--kbf-alert);
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-flow-path {
+    fill: none;
+    marker-end: url("#kbf-arrowhead");
+    stroke: var(--kbf-flow);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-flow-feedback {
+    fill: none;
+    marker-end: url("#kbf-arrowhead-alert");
+    stroke: var(--kbf-alert);
+    stroke-dasharray: 7 6;
+    stroke-linecap: round;
+    stroke-width: 2.2;
+  }
+
+  #cmbdevclaw-kanban-flow .kbf-footnote {
+    font-size: 0.88rem;
+    margin: 16px 4px 0;
+    text-align: center;
+  }
+
+  @media (max-width: 1100px) {
+    #cmbdevclaw-kanban-flow .kbf-board {
+      grid-template-columns: 1fr;
+      padding-bottom: 0;
+    }
+
+    #cmbdevclaw-kanban-flow .kbf-grid-one {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #cmbdevclaw-kanban-flow .kbf-grid-four {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #cmbdevclaw-kanban-flow .kbf-cell-empty {
+      display: none;
+    }
+
+    #cmbdevclaw-kanban-flow .kbf-overlay {
+      display: none;
+    }
+
+    #cmbdevclaw-kanban-flow .kbf-group-grid {
+      gap: 12px;
+    }
+
+    #cmbdevclaw-kanban-flow .kbf-node {
+      min-height: 0;
+    }
+  }
+
+  @media (max-width: 480px) {
+    #cmbdevclaw-kanban-flow .kbf-grid-one,
+    #cmbdevclaw-kanban-flow .kbf-grid-four {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+<script>
+  window.addEventListener("DOMContentLoaded", () => {
+    const board = document.querySelector("#cmbdevclaw-kanban-flow .kbf-board")
+    const overlay = document.querySelector("#cmbdevclaw-kanban-flow .kbf-overlay")
+
+    // kind: h=同排水平；v=同列垂直；hs=跨列水平 S 弯；vs=跨行垂直 S 弯；feedback=红色虚线回流弧
+    const flows = [
+      { from: "kbf-discuss", to: "kbf-prd", kind: "v" },
+      { from: "kbf-prd", to: "kbf-spec", kind: "hs" },
+      { from: "kbf-spec", to: "kbf-design", kind: "h" },
+      { from: "kbf-design", to: "kbf-code", kind: "h" },
+      { from: "kbf-code", to: "kbf-review", kind: "vs" },
+      { from: "kbf-review", to: "kbf-utest", kind: "h" },
+      { from: "kbf-utest", to: "kbf-e2e", kind: "h" },
+      { from: "kbf-e2e", to: "kbf-verify", kind: "h" },
+      { from: "kbf-verify", to: "kbf-cicd", kind: "hs" },
+      { from: "kbf-cicd", to: "kbf-archive", kind: "v" },
+      { from: "kbf-verify", to: "kbf-review", kind: "feedback", depth: 58 }
+    ]
+
+    const paths = flows.map((flow) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", "path")
+      el.setAttribute(
+        "class",
+        flow.kind === "feedback" ? "kbf-flow-feedback" : "kbf-flow-path"
+      )
+      overlay.appendChild(el)
+      return { flow, el }
+    })
+
+    const rectOf = (id, boardRect) => {
+      const rect = document.getElementById(id).getBoundingClientRect()
+      return {
+        left: rect.left - boardRect.left,
+        right: rect.right - boardRect.left,
+        top: rect.top - boardRect.top,
+        bottom: rect.bottom - boardRect.top,
+        cx: rect.left - boardRect.left + rect.width / 2,
+        cy: rect.top - boardRect.top + rect.height / 2
+      }
+    }
+
+    const buildPath = (flow, a, b) => {
+      if (flow.kind === "h") {
+        return `M ${a.right + 2} ${a.cy} L ${b.left - 9} ${b.cy}`
+      }
+      if (flow.kind === "v") {
+        return `M ${a.cx} ${a.bottom + 2} L ${b.cx} ${b.top - 9}`
+      }
+      if (flow.kind === "hs") {
+        // 跨列直角折线：水平出线 → 组间中线转折 → 水平正中进入目标（圆角）
+        const startX = a.right + 2
+        const endX = b.left - 9
+        if (Math.abs(b.cy - a.cy) < 2) {
+          return `M ${startX} ${a.cy} L ${endX} ${b.cy}`
+        }
+        const midX = (startX + endX) / 2
+        const dirY = b.cy > a.cy ? 1 : -1
+        const r = Math.max(2, Math.min(10, (endX - startX) / 2 - 2, Math.abs(b.cy - a.cy) / 2))
+        return [
+          `M ${startX} ${a.cy}`,
+          `H ${midX - r}`,
+          `Q ${midX} ${a.cy} ${midX} ${a.cy + dirY * r}`,
+          `V ${b.cy - dirY * r}`,
+          `Q ${midX} ${b.cy} ${midX + r} ${b.cy}`,
+          `H ${endX}`
+        ].join(" ")
+      }
+      if (flow.kind === "vs") {
+        // 跨行直角折线：底边垂直出线 → 行间中线转折 → 垂直正中进入目标顶边（圆角）
+        const startY = a.bottom + 2
+        const endY = b.top - 9
+        if (Math.abs(b.cx - a.cx) < 2) {
+          return `M ${a.cx} ${startY} L ${b.cx} ${endY}`
+        }
+        const midY = (startY + endY) / 2
+        const dirX = b.cx > a.cx ? 1 : -1
+        const r = Math.max(2, Math.min(10, (endY - startY) / 2 - 2, Math.abs(b.cx - a.cx) / 2))
+        return [
+          `M ${a.cx} ${startY}`,
+          `V ${midY - r}`,
+          `Q ${a.cx} ${midY} ${a.cx + dirX * r} ${midY}`,
+          `H ${b.cx - dirX * r}`,
+          `Q ${b.cx} ${midY} ${b.cx} ${midY + r}`,
+          `V ${endY}`
+        ].join(" ")
+      }
+      // feedback：从 a 底边出发，沉到行下方 depth 处，回到 b 底边（箭头向上）
+      const depth = flow.depth || 70
+      const dipY = Math.max(a.bottom, b.bottom) + depth
+      return [
+        `M ${a.cx} ${a.bottom + 4}`,
+        `C ${a.cx} ${dipY} ${b.cx} ${dipY} ${b.cx} ${b.bottom + 10}`
+      ].join(" ")
+    }
+
+    const updateFlows = () => {
+      const boardRect = board.getBoundingClientRect()
+      overlay.setAttribute("viewBox", `0 0 ${boardRect.width} ${boardRect.height}`)
+      for (const { flow, el } of paths) {
+        const a = rectOf(flow.from, boardRect)
+        const b = rectOf(flow.to, boardRect)
+        el.setAttribute("d", buildPath(flow, a, b))
+      }
+    }
+
+    let flowFrame
+    const scheduleFlowUpdate = () => {
+      window.cancelAnimationFrame(flowFrame)
+      flowFrame = window.requestAnimationFrame(updateFlows)
+    }
+
+    scheduleFlowUpdate()
+    window.addEventListener("resize", scheduleFlowUpdate)
+
+    if ("ResizeObserver" in window) {
+      const flowResizeObserver = new ResizeObserver(scheduleFlowUpdate)
+      flowResizeObserver.observe(board)
+    }
+  })
+</script>
+</body>
+</html>

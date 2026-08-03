@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>约束沉淀与更新</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #faf9f6;
+      --foreground: #292524;
+      --card: #ffffff;
+      --card-foreground: #292524;
+      --muted: #f5f3ef;
+      --muted-foreground: #746d65;
+      --border: #ddd9d2;
+      --viz-series-1: #5688c9;
+      --viz-series-2: #d18843;
+      --viz-series-3: #826bc2;
+      --viz-series-4: #4f9c78;
+      --shadow-soft: 0 6px 20px rgba(41, 37, 36, 0.08);
+      --shadow-strong: 0 18px 48px rgba(41, 37, 36, 0.12);
+      --font-size-base: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background:
+        radial-gradient(
+          circle at 8% 0%,
+          color-mix(in srgb, var(--viz-series-4) 9%, transparent),
+          transparent 34%
+        ),
+        radial-gradient(
+          circle at 92% 100%,
+          color-mix(in srgb, var(--viz-series-2) 8%, transparent),
+          transparent 32%
+        ),
+        var(--background);
+      color: var(--foreground);
+      font-family:
+        "PingFang SC",
+        "Microsoft YaHei",
+        "Noto Sans CJK SC",
+        system-ui,
+        sans-serif;
+      font-size: var(--font-size-base);
+      line-height: 1.5;
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    h2,
+    h3 {
+      color: var(--foreground);
+      font-weight: 500;
+    }
+
+    .text-muted {
+      color: var(--muted-foreground);
+    }
+
+    #cmbdevclaw-constraint-refresh {
+      margin: 0 auto;
+      max-width: 1440px;
+    }
+
+    @media (max-width: 680px) {
+      body {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div id="cmbdevclaw-constraint-refresh" class="crf-root">
+  <section class="crf-shell" aria-label="约束沉淀与鲜活性闭环">
+    <header class="crf-header">
+      <h1>约束沉淀与更新</h1>
+      <span class="text-muted">项目开发完成手动触发整体约束沉淀；沉淀结果分「自动生成」与「人工补充」两类，统一经人工审核合理性后合入 —— 约束随项目完成保持鲜活。</span>
+    </header>
+
+    <div class="crf-board">
+      <section class="crf-group crf-group-done" aria-labelledby="crf-done-title">
+        <h2 id="crf-done-title">交付终态</h2>
+        <div class="crf-group-grid crf-grid-one">
+          <div class="crf-node" id="crf-archive">
+            <h3>项目开发完成</h3>
+            <span class="crf-note">Feature 归档 archived</span>
+            <span class="text-muted">代码进行上线</span>
+          </div>
+          <div class="crf-node" id="crf-trigger">
+            <h3>触发约束沉淀</h3>
+            <span class="crf-note">整体项目视角</span>
+            <span class="text-muted">归档由人工触发</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="crf-group crf-group-auto" aria-labelledby="crf-auto-title">
+        <h2 id="crf-auto-title">自动沉淀</h2>
+        <div class="crf-group-grid crf-grid-one">
+          <div class="crf-node" id="crf-analyze">
+            <h3>分析与识别增量</h3>
+            <code>项目上线label</code>
+            <span class="crf-note">新增 · 失效 · 冲突</span>
+            <span class="text-muted">对照现行约束，归位到系统级 / 发布单元级</span>
+          </div>
+          <div class="crf-node" id="crf-proposal">
+            <span class="crf-tag">沉淀结果 · 自动生成</span>
+            <h3>生成沉淀文档</h3>
+            <code>local_xxx.md</code>
+            <span class="text-muted">自动知识沉淀，按系统级 / 单元级分类</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="crf-group crf-group-review" aria-labelledby="crf-review-title">
+        <h2 id="crf-review-title">人工合并</h2>
+        <div class="crf-group-grid crf-grid-one">
+          <div class="crf-node" id="crf-manual">
+            <span class="crf-tag">人工补充</span>
+            <h3>人工补充</h3>
+            <code>local_custom_xxx.md</code>
+            <span class="crf-note">领域惯例 · 历史经验</span>
+            <span class="text-muted">补充发布单元特有内容以及本项目模型遗漏或理解错误的内容</span>
+          </div>
+          <div class="crf-node" id="crf-review">
+            <h3>人工审核</h3>
+            <span class="text-muted">严格比对自动生成的内容准确无误</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="crf-group crf-group-live" aria-labelledby="crf-live-title">
+        <h2 id="crf-live-title">鲜活生效</h2>
+        <div class="crf-live-wrap">
+          <div class="crf-live-cards">
+            <div class="crf-node" id="crf-merge">
+              <h3>合入知识库</h3>
+              <span class="crf-note">agents 仓库</span>
+              <code>local_xxx.md · local_custom_xxx.md</code>
+              <code>→ service-doc-dependency-map.md</code>
+              <span class="text-muted">知识沉淀文件相对地址注册为清单agentsPath</span>
+            </div>
+            <div class="crf-node" id="crf-inject">
+              <h3>同步与注入</h3>
+              <code>sync_agents 更新知识沉淀内容</code>
+              <span class="text-muted">render_session_context 注入下次会话</span>
+            </div>
+          </div>
+          <figure class="crf-kb" id="crf-kb-panel">
+            <figcaption>知识库真实结构 · 三层索引</figcaption>
+            <div class="crf-kb-stack">
+              <div class="crf-kb-layer crf-kb-l1">
+                <span class="crf-kb-tier">总览层</span>
+                <code>sys/agents.manifest.json</code>
+                <span class="crf-kb-desc">全局视角与导航 · 系统 ↔ 发布单元映射</span>
+              </div>
+              <div class="crf-kb-link">索引 ↓</div>
+              <div class="crf-kb-layer crf-kb-l2">
+                <span class="crf-kb-tier">子系统层</span>
+                <code>&lt;systemId&gt;/AGENTS.md</code>
+                <span class="crf-kb-desc">子系统下的知识索引</span>
+              </div>
+              <div class="crf-kb-link">索引 ↓</div>
+              <div class="crf-kb-layer crf-kb-l3">
+                <span class="crf-kb-tier">发布单元层</span>
+                <code>&lt;systemId&gt;/service-doc-dependency-map.md</code>
+                <span class="crf-kb-desc">发布单元级文档索引，注册文件相对地址为清单agentsPath</span>
+                <div class="crf-kb-files">
+                  <span class="crf-kb-file crf-kb-file-auto">local_xxx.md · 自动</span>
+                  <span class="crf-kb-file crf-kb-file-manual">local_custom_xxx.md · 手工</span>
+                </div>
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <svg class="crf-overlay" aria-hidden="true">
+        <defs>
+          <marker
+            id="crf-arrowhead"
+            markerHeight="9"
+            markerUnits="userSpaceOnUse"
+            markerWidth="9"
+            orient="auto"
+            refX="8"
+            refY="4.5"
+          >
+            <path d="M 0 0 L 9 4.5 L 0 9 Z"></path>
+          </marker>
+          <marker
+            id="crf-arrowhead-alert"
+            markerHeight="10"
+            markerUnits="userSpaceOnUse"
+            markerWidth="10"
+            orient="auto"
+            refX="9"
+            refY="5"
+          >
+            <path d="M 0 0 L 10 5 L 0 10 Z"></path>
+          </marker>
+          <marker
+            id="crf-arrowhead-loop"
+            markerHeight="10"
+            markerUnits="userSpaceOnUse"
+            markerWidth="10"
+            orient="auto"
+            refX="9"
+            refY="5"
+          >
+            <path d="M 0 0 L 10 5 L 0 10 Z"></path>
+          </marker>
+          <marker
+            id="crf-arrowhead-soft"
+            markerHeight="8"
+            markerUnits="userSpaceOnUse"
+            markerWidth="8"
+            orient="auto"
+            refX="7"
+            refY="4"
+          >
+            <path d="M 0 0 L 8 4 L 0 8 Z"></path>
+          </marker>
+        </defs>
+      </svg>
+      <span class="crf-arc-label crf-arc-label-alert" id="crf-label-reject">驳回 · 修订或丢弃</span>
+      <span class="crf-arc-label crf-arc-label-loop" id="crf-label-loop">鲜活约束支撑下一个项目 · 交付后再次沉淀</span>
+      <span class="crf-arc-label crf-arc-label-kb" id="crf-label-kb">合入</span>
+    </div>
+
+    <p class="crf-footnote text-muted">
+      驳回：人为审核沉淀内容不准确丢弃；审核通过的 local_xxx.md / local_custom_xxx.md 放入发布单元层 service-doc-dependency-map.md。
+    </p>
+  </section>
+</div>
+
+<style>
+  #cmbdevclaw-constraint-refresh {
+    --crf-done: var(--viz-series-1);
+    --crf-auto: var(--viz-series-4);
+    --crf-review: var(--viz-series-3);
+    --crf-live: var(--viz-series-2);
+    --crf-flow: #57534e;
+    --crf-alert: #c8433f;
+    --crf-mono: "SF Mono", "SFMono-Regular", ui-monospace, "Menlo", "Consolas", monospace;
+    color: var(--foreground);
+    width: 100%;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-shell {
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 82%, var(--foreground));
+    border-radius: 20px;
+    box-shadow: var(--shadow-strong);
+    padding: 20px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-header {
+    display: grid;
+    gap: 2px;
+    padding: 0 4px 14px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-header h1 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-header span {
+    font-size: 0.92rem;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-board {
+    display: grid;
+    align-items: start;
+    gap: 18px;
+    grid-template-columns: repeat(3, minmax(200px, 240px)) minmax(612px, 1fr);
+    padding-bottom: 112px;
+    position: relative;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-group {
+    border: 1px solid color-mix(in srgb, var(--crf-accent) 42%, var(--border));
+    border-left: 6px solid var(--crf-accent);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--crf-accent) 8%, var(--card));
+    box-shadow: var(--shadow-soft);
+    padding: 14px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-group-done { --crf-accent: var(--crf-done); }
+  #cmbdevclaw-constraint-refresh .crf-group-auto { --crf-accent: var(--crf-auto); }
+  #cmbdevclaw-constraint-refresh .crf-group-review { --crf-accent: var(--crf-review); }
+  #cmbdevclaw-constraint-refresh .crf-group-live { --crf-accent: var(--crf-live); }
+
+  #cmbdevclaw-constraint-refresh .crf-group h2 {
+    color: var(--crf-accent);
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 0 0 12px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-group-grid {
+    display: grid;
+    gap: 44px 34px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-grid-one {
+    align-content: start;
+    grid-template-columns: 1fr;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-grid-two {
+    align-content: start;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  /* 鲜活生效：左侧流程卡（合入 / 同步）纵向堆叠，右侧金字塔结构图 */
+  #cmbdevclaw-constraint-refresh .crf-live-wrap {
+    display: grid;
+    align-items: start;
+    gap: 36px;
+    grid-template-columns: 196px 350px;
+    justify-content: center;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-live-cards {
+    display: grid;
+    align-content: start;
+    gap: 44px;
+  }
+
+  /* 知识库真实结构：三层索引卡片，复用卡片 + 「索引↓」连接的图内语言 */
+  #cmbdevclaw-constraint-refresh .crf-kb {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb figcaption {
+    color: color-mix(in srgb, var(--crf-live) 78%, var(--foreground));
+    font-size: 0.92rem;
+    font-weight: 650;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-stack {
+    background: color-mix(in srgb, var(--crf-live) 5%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--crf-live) 34%, var(--border));
+    border-radius: 14px;
+    box-shadow: 0 3px 12px rgba(41, 37, 36, 0.06);
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 10px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-layer {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--kb-accent) 32%, var(--border));
+    border-left: 4px solid var(--kb-accent);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(41, 37, 36, 0.06);
+    display: grid;
+    gap: 3px;
+    padding: 9px 12px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-l1 { --kb-accent: var(--viz-series-1); }
+  #cmbdevclaw-constraint-refresh .crf-kb-l2 { --kb-accent: var(--viz-series-3); }
+  #cmbdevclaw-constraint-refresh .crf-kb-l3 { --kb-accent: var(--viz-series-4); }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-head {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-tier {
+    background: color-mix(in srgb, var(--kb-accent) 14%, var(--card));
+    border-radius: 999px;
+    color: color-mix(in srgb, var(--kb-accent) 80%, var(--foreground));
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 1px 8px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-layer code {
+    font-family: var(--crf-mono);
+    font-size: 0.78rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-desc {
+    color: var(--muted-foreground);
+    font-size: 0.8rem;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-link {
+    color: var(--muted-foreground);
+    font-size: 0.72rem;
+    letter-spacing: 0.02em;
+    padding-left: 14px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 3px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-file {
+    border: 1px solid color-mix(in srgb, var(--chip-accent) 42%, var(--border));
+    border-radius: 999px;
+    color: color-mix(in srgb, var(--chip-accent) 62%, var(--foreground));
+    font-family: var(--crf-mono);
+    font-size: 0.72rem;
+    padding: 1px 8px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-kb-file-auto { --chip-accent: var(--viz-series-4); }
+  #cmbdevclaw-constraint-refresh .crf-kb-file-manual { --chip-accent: var(--viz-series-3); }
+
+  #cmbdevclaw-constraint-refresh .crf-tag {
+    background: color-mix(in srgb, var(--crf-accent) 12%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--crf-accent) 45%, var(--border));
+    border-radius: 999px;
+    color: color-mix(in srgb, var(--crf-accent) 78%, var(--foreground));
+    font-size: 0.75rem;
+    font-weight: 600;
+    justify-self: start;
+    padding: 1px 9px;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-node {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--border) 88%, var(--foreground));
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(41, 37, 36, 0.07);
+    display: grid;
+    align-content: start;
+    gap: 5px;
+    min-height: 128px;
+    min-width: 0;
+    padding: 14px;
+    position: relative;
+    z-index: 1;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-node h3 {
+    font-size: 1rem;
+    font-weight: 650;
+    margin: 0;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-node code {
+    font-family: var(--crf-mono);
+    font-size: 0.78rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-node .crf-note {
+    font-size: 0.85rem;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-node .text-muted {
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-overlay {
+    height: 100%;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
+    position: absolute;
+    width: 100%;
+    z-index: 2;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-overlay marker#crf-arrowhead path {
+    fill: var(--crf-flow);
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-overlay marker#crf-arrowhead-alert path {
+    fill: var(--crf-alert);
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-overlay marker#crf-arrowhead-loop path {
+    fill: var(--viz-series-4);
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-overlay marker#crf-arrowhead-soft path {
+    fill: color-mix(in srgb, var(--viz-series-1) 60%, transparent);
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-flow-path {
+    fill: none;
+    marker-end: url("#crf-arrowhead");
+    stroke: var(--crf-flow);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-flow-feedback {
+    fill: none;
+    marker-end: url("#crf-arrowhead-alert");
+    stroke: var(--crf-alert);
+    stroke-dasharray: 7 6;
+    stroke-linecap: round;
+    stroke-width: 2.2;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-flow-loop {
+    fill: none;
+    marker-end: url("#crf-arrowhead-loop");
+    stroke: var(--viz-series-4);
+    stroke-dasharray: 8 7;
+    stroke-linecap: round;
+    stroke-width: 2.2;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-flow-soft {
+    fill: none;
+    marker-end: url("#crf-arrowhead-soft");
+    stroke: color-mix(in srgb, var(--viz-series-1) 60%, transparent);
+    stroke-dasharray: 4 4;
+    stroke-linecap: round;
+    stroke-width: 1.8;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-arc-label {
+    font-size: 0.8rem;
+    pointer-events: none;
+    position: absolute;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    z-index: 3;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-arc-label-alert {
+    color: var(--crf-alert);
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-arc-label-loop {
+    color: var(--viz-series-4);
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-arc-label-kb {
+    color: var(--crf-flow);
+    font-size: 0.74rem;
+  }
+
+  #cmbdevclaw-constraint-refresh .crf-footnote {
+    font-size: 0.88rem;
+    margin: 16px 4px 0;
+    text-align: center;
+  }
+
+  @media (max-width: 1360px) {
+    #cmbdevclaw-constraint-refresh .crf-board {
+      grid-template-columns: 1fr;
+      padding-bottom: 0;
+    }
+
+    #cmbdevclaw-constraint-refresh .crf-grid-one,
+    #cmbdevclaw-constraint-refresh .crf-grid-two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #cmbdevclaw-constraint-refresh .crf-live-wrap {
+      grid-template-columns: 1fr;
+    }
+
+    #cmbdevclaw-constraint-refresh .crf-overlay,
+    #cmbdevclaw-constraint-refresh .crf-arc-label {
+      display: none;
+    }
+
+    #cmbdevclaw-constraint-refresh .crf-group-grid {
+      gap: 12px;
+    }
+
+    #cmbdevclaw-constraint-refresh .crf-node {
+      min-height: 0;
+    }
+  }
+
+  @media (max-width: 480px) {
+    #cmbdevclaw-constraint-refresh .crf-grid-one,
+    #cmbdevclaw-constraint-refresh .crf-grid-two {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+<script>
+  window.addEventListener("DOMContentLoaded", () => {
+    const board = document.querySelector("#cmbdevclaw-constraint-refresh .crf-board")
+    const overlay = document.querySelector("#cmbdevclaw-constraint-refresh .crf-overlay")
+
+    // kind: h=水平；v=垂直；hs=跨列水平 S 弯；feedback=红色虚线回流弧；loop=绿色虚线闭环弧
+    const flows = [
+      { from: "crf-archive", to: "crf-trigger", kind: "v" },
+      { from: "crf-trigger", to: "crf-analyze", kind: "hs" },
+      { from: "crf-analyze", to: "crf-proposal", kind: "v" },
+      { from: "crf-proposal", to: "crf-review", kind: "h" },
+      { from: "crf-review", to: "crf-merge", kind: "hs" },
+      { from: "crf-merge", to: "crf-inject", kind: "v" },
+      { from: "crf-merge", to: "crf-kb-panel", kind: "kb", label: "crf-label-kb" },
+      { from: "crf-manual", to: "crf-review", kind: "v" },
+      { from: "crf-review", to: "crf-proposal", kind: "feedback", depth: 30, label: "crf-label-reject" },
+      { from: "crf-inject", to: "crf-trigger", kind: "loop", depth: 74, label: "crf-label-loop" }
+    ]
+
+    const classFor = (kind) => {
+      if (kind === "feedback" || kind === "reject") return "crf-flow-feedback"
+      if (kind === "loop") return "crf-flow-loop"
+      return "crf-flow-path"
+    }
+
+    const paths = flows.map((flow) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", "path")
+      el.setAttribute("class", flow.soft ? "crf-flow-soft" : classFor(flow.kind))
+      overlay.appendChild(el)
+      return { flow, el }
+    })
+
+    const rectOf = (id, boardRect) => {
+      const element = document.getElementById(id)
+      const rect = element.getBoundingClientRect()
+      const groupRect = element.closest(".crf-group")?.getBoundingClientRect()
+      return {
+        left: rect.left - boardRect.left,
+        right: rect.right - boardRect.left,
+        top: rect.top - boardRect.top,
+        bottom: rect.bottom - boardRect.top,
+        cx: rect.left - boardRect.left + rect.width / 2,
+        cy: rect.top - boardRect.top + rect.height / 2,
+        groupLeft: groupRect ? groupRect.left - boardRect.left : rect.left - boardRect.left,
+        groupRight: groupRect ? groupRect.right - boardRect.left : rect.right - boardRect.left
+      }
+    }
+
+    const buildPath = (flow, a, b, laneBase) => {
+      if (flow.kind === "h") {
+        // 单段水平直线：取两张卡片垂直重叠区域的中线，避免因卡片高度不同产生斜线
+        const overlapTop = Math.max(a.top, b.top)
+        const overlapBottom = Math.min(a.bottom, b.bottom)
+        const y = overlapTop < overlapBottom ? (overlapTop + overlapBottom) / 2 : (a.cy + b.cy) / 2
+        return { d: `M ${a.right + 2} ${y} L ${b.left - 1} ${y}` }
+      }
+      if (flow.kind === "kb") {
+        // 合入知识库 → 知识库真实结构：水平连线，进入结构面板左侧（表明写入关系）
+        const x0 = a.right + 2
+        const x1 = b.left - 1
+        return { d: `M ${x0} ${a.cy} L ${x1} ${a.cy}`, labelX: (x0 + x1) / 2, labelY: a.cy - 11 }
+      }
+      if (flow.kind === "v") {
+        return { d: `M ${a.cx} ${a.bottom + 2} L ${b.cx} ${b.top - 9}` }
+      }
+      if (flow.kind === "hs") {
+        // 跨列直角折线：沿两组外框之间的空隙转折，避免压住目标分组的彩色边框
+        const startX = a.right + 2
+        const endX = b.left - 1
+        if (Math.abs(b.cy - a.cy) < 2) {
+          return { d: `M ${startX} ${a.cy} L ${endX} ${b.cy}` }
+        }
+        const midX =
+          b.groupLeft >= a.groupRight
+            ? (a.groupRight + b.groupLeft) / 2
+            : (b.groupRight + a.groupLeft) / 2
+        const dirY = b.cy > a.cy ? 1 : -1
+        const r = Math.max(2, Math.min(10, (endX - startX) / 2 - 2, Math.abs(b.cy - a.cy) / 2))
+        return {
+          d: [
+            `M ${startX} ${a.cy}`,
+            `H ${midX - r}`,
+            `Q ${midX} ${a.cy} ${midX} ${a.cy + dirY * r}`,
+            `V ${b.cy - dirY * r}`,
+            `Q ${midX} ${b.cy} ${midX + r} ${b.cy}`,
+            `H ${endX}`
+          ].join(" ")
+        }
+      }
+      if (flow.kind === "reject") {
+        // 驳回回流：审核左边缘偏下水平出线（避开黑色进线）→ 目标卡正下方转折 → 垂直向上进入其底边
+        const x0 = a.left - 2
+        const y0 = a.cy + 22
+        const r = 12
+        return {
+          d: [
+            `M ${x0} ${y0}`,
+            `H ${b.cx + r}`,
+            `Q ${b.cx} ${y0} ${b.cx} ${y0 - r}`,
+            `V ${b.bottom + 9}`
+          ].join(" "),
+          labelX: (x0 + b.cx) / 2,
+          labelY: y0 + 15
+        }
+      }
+      if (flow.kind === "loop") {
+        // 正交闭环折线：底边垂直下探 → 分组框下方车道水平横穿 → 垂直向上正中进入目标底边（圆角）
+        const laneY = laneBase + (flow.depth || 36)
+        const r = 12
+        const dirX = b.cx > a.cx ? 1 : -1
+        return {
+          d: [
+            `M ${a.cx} ${a.bottom + 2}`,
+            `V ${laneY - r}`,
+            `Q ${a.cx} ${laneY} ${a.cx + dirX * r} ${laneY}`,
+            `H ${b.cx - dirX * r}`,
+            `Q ${b.cx} ${laneY} ${b.cx} ${laneY - r}`,
+            `V ${b.bottom + 10}`
+          ].join(" "),
+          labelX: (a.cx + b.cx) / 2,
+          labelY: laneY + 13
+        }
+      }
+      // feedback：从 a 底边沉到下方 depth 处，弧线回到 b 底边（箭头向上，与看板图 needs_fix 同款）
+      const depth = flow.depth || 60
+      const dipY = Math.max(a.bottom, b.bottom) + depth
+      const approachY = b.bottom + 30
+      return {
+        d: [
+          `M ${a.cx} ${a.bottom + 4}`,
+          `C ${a.cx} ${dipY} ${b.cx} ${dipY} ${b.cx} ${approachY}`,
+          `V ${b.bottom + 1}`
+        ].join(" "),
+        labelX: (a.cx + b.cx) / 2,
+        labelY: dipY + 13
+      }
+    }
+
+    const updateFlows = () => {
+      const boardRect = board.getBoundingClientRect()
+      overlay.setAttribute("viewBox", `0 0 ${boardRect.width} ${boardRect.height}`)
+      // 闭环车道基线：所有分组框的最低底边（车道在其下方的预留区内横穿）
+      const groups = [...document.querySelectorAll("#cmbdevclaw-constraint-refresh .crf-group")]
+      const laneBase =
+        Math.max(...groups.map((g) => g.getBoundingClientRect().bottom)) - boardRect.top
+      for (const { flow, el } of paths) {
+        const a = rectOf(flow.from, boardRect)
+        const b = rectOf(flow.to, boardRect)
+        const built = buildPath(flow, a, b, laneBase)
+        el.setAttribute("d", built.d)
+        if (flow.label && built.labelX !== undefined) {
+          const label = document.getElementById(flow.label)
+          if (label) {
+            label.style.left = `${built.labelX}px`
+            label.style.top = `${built.labelY}px`
+          }
+        }
+      }
+    }
+
+    let flowFrame
+    const scheduleFlowUpdate = () => {
+      window.cancelAnimationFrame(flowFrame)
+      flowFrame = window.requestAnimationFrame(updateFlows)
+    }
+
+    scheduleFlowUpdate()
+    window.addEventListener("resize", scheduleFlowUpdate)
+
+    if ("ResizeObserver" in window) {
+      const flowResizeObserver = new ResizeObserver(scheduleFlowUpdate)
+      flowResizeObserver.observe(board)
+    }
+  })
+</script>
+</body>
+</html>

@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>多 Agent 并行编排</title>
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.js" defer></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #faf9f6;
+      --foreground: #292524;
+      --card: #ffffff;
+      --card-foreground: #292524;
+      --muted: #f5f3ef;
+      --muted-foreground: #746d65;
+      --border: #ddd9d2;
+      --viz-series-1: #5688c9;
+      --viz-series-2: #d18843;
+      --viz-series-3: #826bc2;
+      --viz-series-4: #4f9c78;
+      --shadow-soft: 0 6px 20px rgba(41, 37, 36, 0.08);
+      --shadow-strong: 0 18px 48px rgba(41, 37, 36, 0.12);
+      --font-size-base: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background:
+        radial-gradient(
+          circle at 8% 0%,
+          color-mix(in srgb, var(--viz-series-1) 9%, transparent),
+          transparent 34%
+        ),
+        radial-gradient(
+          circle at 92% 100%,
+          color-mix(in srgb, var(--viz-series-2) 8%, transparent),
+          transparent 32%
+        ),
+        var(--background);
+      color: var(--foreground);
+      font-family:
+        "PingFang SC",
+        "Microsoft YaHei",
+        "Noto Sans CJK SC",
+        system-ui,
+        sans-serif;
+      font-size: var(--font-size-base);
+      line-height: 1.5;
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    h2,
+    h3 {
+      color: var(--foreground);
+      font-weight: 500;
+    }
+
+    .text-muted {
+      color: var(--muted-foreground);
+    }
+
+    #cmbdevclaw-multi-agent-orchestration {
+      margin: 0 auto;
+      max-width: 1440px;
+    }
+
+    @media (max-width: 680px) {
+      body {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div id="cmbdevclaw-multi-agent-orchestration" class="moa-root">
+  <section class="moa-shell" aria-label="多 Agent 并行编排">
+    <header class="moa-header">
+      <h1>多 Agent 并行编排</h1>
+      <span class="text-muted">
+        需求对应的开发任务(PLAN)拆成 DAG，SubAgent 在各自 worktree 里并行执行。
+      </span>
+    </header>
+
+    <div class="moa-flow">
+      <article class="moa-node moa-node-plan" id="moa-split">
+        <span class="moa-tag">01 拆解</span>
+        <i data-lucide="list-tree" aria-hidden="true"></i>
+        <h3>PLAN拆解</h3>
+        <span class="text-muted">按可并行边界切成原子任务</span>
+      </article>
+
+      <article class="moa-node moa-node-plan" id="moa-dag">
+        <span class="moa-tag">02 编排</span>
+        <i data-lucide="network" aria-hidden="true"></i>
+        <h3>DAG 拓扑编排PLAN</h3>
+        <span class="text-muted">依赖分析 · 拓扑排序 · 分波调度</span>
+      </article>
+
+      <section class="moa-band" aria-labelledby="moa-band-title">
+        <div class="moa-band-heading">
+          <div class="moa-band-title">
+            <span class="moa-tag">03 并行执行</span>
+            <h2 id="moa-band-title">多SubAgent</h2>
+          </div>
+          <span class="text-muted">每个任务独占一个 worktree</span>
+        </div>
+        <div class="moa-band-grid">
+          <article class="moa-agent" id="moa-agent-a">
+            <i data-lucide="bot" aria-hidden="true"></i>
+            <div class="moa-agent-copy">
+              <h3>Task 1</h3>
+              <div class="moa-agent-meta">
+                <span class="moa-agent-role">(SubAgent 1)</span>
+                <code>Worktree A</code>
+              </div>
+            </div>
+          </article>
+          <article class="moa-agent" id="moa-agent-b">
+            <i data-lucide="bot" aria-hidden="true"></i>
+            <div class="moa-agent-copy">
+              <h3>Task 2</h3>
+              <div class="moa-agent-meta">
+                <span class="moa-agent-role">(SubAgent 2)</span>
+                <code>Worktree B</code>
+              </div>
+            </div>
+          </article>
+          <article class="moa-agent" id="moa-agent-c">
+            <i data-lucide="bot" aria-hidden="true"></i>
+            <div class="moa-agent-copy">
+              <h3>Task 3</h3>
+              <div class="moa-agent-meta">
+                <span class="moa-agent-role">(SubAgent 3)</span>
+                <code>Worktree C</code>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <article class="moa-node moa-node-merge" id="moa-merge">
+        <span class="moa-tag">04 汇总</span>
+        <i data-lucide="git-merge" aria-hidden="true"></i>
+        <h3>主 Agent 汇总</h3>
+        <span class="text-muted">PLAN核对任务 · 消解冲突 · 一致性校验</span>
+      </article>
+
+      <article class="moa-node moa-node-gate" id="moa-gateway">
+        <span class="moa-tag">05 人工闸门</span>
+        <i data-lucide="user-check" aria-hidden="true"></i>
+        <h3>人工 Gate</h3>
+        <span class="text-muted">人工核对通过后合入开发分支</span>
+      </article>
+
+      <svg class="moa-overlay" aria-hidden="true">
+        <defs>
+          <marker
+            id="moa-arrowhead"
+            markerHeight="9"
+            markerUnits="userSpaceOnUse"
+            markerWidth="9"
+            orient="auto"
+            refX="8"
+            refY="4.5"
+          >
+            <path d="M 0 0 L 9 4.5 L 0 9 Z"></path>
+          </marker>
+        </defs>
+      </svg>
+    </div>
+
+    <p class="moa-footnote text-muted">
+      worktree 隔离保证并行SubAgent编写代码不冲突；合入主干必须过人工审核。
+    </p>
+  </section>
+</div>
+
+<style>
+  #cmbdevclaw-multi-agent-orchestration {
+    --moa-plan: var(--viz-series-1);
+    --moa-exec: var(--viz-series-3);
+    --moa-merge: var(--viz-series-4);
+    --moa-gate: var(--viz-series-2);
+    --moa-flow: #57534e;
+    --moa-mono: "SF Mono", "SFMono-Regular", ui-monospace, "Menlo", "Consolas", monospace;
+    color: var(--foreground);
+    width: 100%;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-shell {
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 82%, var(--foreground));
+    border-radius: 20px;
+    box-shadow: var(--shadow-strong);
+    padding: 20px;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-header {
+    display: grid;
+    gap: 2px;
+    padding: 0 4px 18px;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-header h1 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-header span {
+    font-size: 0.92rem;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-flow {
+    align-items: center;
+    column-gap: 52px;
+    display: grid;
+    padding-top: 58px;
+    grid-template-columns:
+      minmax(0, 0.95fr)
+      minmax(0, 1.05fr)
+      minmax(0, 1.25fr)
+      minmax(0, 1.05fr)
+      minmax(0, 1fr);
+    position: relative;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-node {
+    --moa-accent: var(--moa-plan);
+    align-content: start;
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--border) 88%, var(--foreground));
+    border-left: 5px solid var(--moa-accent);
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(41, 37, 36, 0.07);
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    padding: 15px;
+    position: relative;
+    z-index: 1;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-node-plan { --moa-accent: var(--moa-plan); }
+  #cmbdevclaw-multi-agent-orchestration .moa-node-merge { --moa-accent: var(--moa-merge); }
+  #cmbdevclaw-multi-agent-orchestration .moa-node-gate { --moa-accent: var(--moa-gate); }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-node h3,
+  #cmbdevclaw-multi-agent-orchestration .moa-agent h3,
+  #cmbdevclaw-multi-agent-orchestration .moa-band-heading h2 {
+    font-size: 1rem;
+    font-weight: 650;
+    margin: 0;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-node .text-muted,
+  #cmbdevclaw-multi-agent-orchestration .moa-band-heading .text-muted {
+    font-size: 0.85rem;
+    text-wrap: balance;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-tag {
+    color: var(--moa-accent);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-node > svg,
+  #cmbdevclaw-multi-agent-orchestration .moa-agent > svg {
+    background: color-mix(in srgb, var(--moa-accent) 15%, transparent);
+    border-radius: 10px;
+    color: var(--moa-accent);
+    height: 34px;
+    padding: 8px;
+    width: 34px;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-band {
+    --moa-accent: var(--moa-exec);
+    background: color-mix(in srgb, var(--moa-exec) 9%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--moa-exec) 40%, var(--border));
+    border-left: 6px solid var(--moa-exec);
+    border-radius: 16px;
+    box-shadow: var(--shadow-soft);
+    min-width: 0;
+    padding: 12px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* 标题浮到色块上方，让三张 Agent 卡的中轴与其余节点对齐（B 与主轴共线） */
+  #cmbdevclaw-multi-agent-orchestration .moa-band-heading {
+    bottom: calc(100% + 10px);
+    display: grid;
+    gap: 1px;
+    left: 4px;
+    position: absolute;
+    right: 4px;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-band-title {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 9px;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-band-heading h2 {
+    color: var(--moa-exec);
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-band-grid {
+    display: grid;
+    gap: 10px;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-agent {
+    align-items: center;
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--border) 84%, transparent);
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(41, 37, 36, 0.07);
+    column-gap: 11px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    min-width: 0;
+    padding: 12px;
+    position: relative;
+    z-index: 1;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-agent-copy {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-agent-copy h3 {
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-agent-meta {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 9px;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-agent-role {
+    background: color-mix(in srgb, var(--moa-exec) 13%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--moa-exec) 38%, var(--border));
+    border-radius: 999px;
+    color: color-mix(in srgb, var(--moa-exec) 78%, var(--foreground));
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.4;
+    padding: 1px 8px;
+    white-space: nowrap;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-agent code {
+    color: var(--muted-foreground);
+    font-family: var(--moa-mono);
+    font-size: 0.78rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    white-space: nowrap;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-overlay {
+    height: 100%;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
+    position: absolute;
+    width: 100%;
+    z-index: 2;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-overlay marker path {
+    fill: var(--moa-flow);
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-flow-path {
+    fill: none;
+    marker-end: url("#moa-arrowhead");
+    stroke: var(--moa-flow);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+  }
+
+  #cmbdevclaw-multi-agent-orchestration .moa-footnote {
+    font-size: 0.88rem;
+    margin: 20px 4px 0;
+    text-align: center;
+  }
+
+  @media (max-width: 1180px) {
+    #cmbdevclaw-multi-agent-orchestration .moa-flow {
+      column-gap: 16px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      padding-top: 0;
+      row-gap: 14px;
+    }
+
+    #cmbdevclaw-multi-agent-orchestration .moa-band {
+      grid-column: 1 / -1;
+    }
+
+    #cmbdevclaw-multi-agent-orchestration .moa-band-heading {
+      padding: 0 2px 12px;
+      position: static;
+    }
+
+    #cmbdevclaw-multi-agent-orchestration .moa-band-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    #cmbdevclaw-multi-agent-orchestration .moa-overlay {
+      display: none;
+    }
+  }
+
+  @media (max-width: 680px) {
+    #cmbdevclaw-multi-agent-orchestration .moa-flow,
+    #cmbdevclaw-multi-agent-orchestration .moa-band-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+<script>
+  window.addEventListener("DOMContentLoaded", () => {
+    if (window.lucide) {
+      window.lucide.createIcons({ attrs: { "stroke-width": 1.8 } })
+    }
+
+    const flowBoard = document.querySelector("#cmbdevclaw-multi-agent-orchestration .moa-flow")
+    const overlay = document.querySelector("#cmbdevclaw-multi-agent-orchestration .moa-overlay")
+
+    // kind: h=同排水平；hs=跨列水平 S 弯（扇出/扇入共用同一条竖直主干）
+    const flows = [
+      { from: "moa-split", to: "moa-dag", kind: "h" },
+      { from: "moa-dag", to: "moa-agent-a", kind: "hs" },
+      { from: "moa-dag", to: "moa-agent-b", kind: "hs" },
+      { from: "moa-dag", to: "moa-agent-c", kind: "hs" },
+      { from: "moa-agent-a", to: "moa-merge", kind: "hs" },
+      { from: "moa-agent-b", to: "moa-merge", kind: "hs" },
+      { from: "moa-agent-c", to: "moa-merge", kind: "hs" },
+      { from: "moa-merge", to: "moa-gateway", kind: "h" }
+    ]
+
+    const paths = flows.map((flow) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", "path")
+      el.setAttribute("class", "moa-flow-path")
+      overlay.appendChild(el)
+      return { flow, el }
+    })
+
+    const rectOf = (id, boardRect) => {
+      const rect = document.getElementById(id).getBoundingClientRect()
+      return {
+        left: rect.left - boardRect.left,
+        right: rect.right - boardRect.left,
+        top: rect.top - boardRect.top,
+        bottom: rect.bottom - boardRect.top,
+        cx: rect.left - boardRect.left + rect.width / 2,
+        cy: rect.top - boardRect.top + rect.height / 2
+      }
+    }
+
+    const buildPath = (flow, a, b) => {
+      const startX = a.right + 2
+      const endX = b.left - 9
+      if (flow.kind === "h" || Math.abs(b.cy - a.cy) < 2) {
+        return `M ${startX} ${a.cy} L ${endX} ${b.cy}`
+      }
+      // 跨列直角折线：水平出线 → 列间中线转折 → 水平正中进入目标（圆角）
+      const midX = (startX + endX) / 2
+      const dirY = b.cy > a.cy ? 1 : -1
+      const r = Math.max(2, Math.min(10, (endX - startX) / 2 - 2, Math.abs(b.cy - a.cy) / 2))
+      return [
+        `M ${startX} ${a.cy}`,
+        `H ${midX - r}`,
+        `Q ${midX} ${a.cy} ${midX} ${a.cy + dirY * r}`,
+        `V ${b.cy - dirY * r}`,
+        `Q ${midX} ${b.cy} ${midX + r} ${b.cy}`,
+        `H ${endX}`
+      ].join(" ")
+    }
+
+    const updateFlows = () => {
+      const boardRect = flowBoard.getBoundingClientRect()
+      overlay.setAttribute("viewBox", `0 0 ${boardRect.width} ${boardRect.height}`)
+      for (const { flow, el } of paths) {
+        const a = rectOf(flow.from, boardRect)
+        const b = rectOf(flow.to, boardRect)
+        el.setAttribute("d", buildPath(flow, a, b))
+      }
+    }
+
+    let flowFrame
+    const scheduleFlowUpdate = () => {
+      window.cancelAnimationFrame(flowFrame)
+      flowFrame = window.requestAnimationFrame(updateFlows)
+    }
+
+    scheduleFlowUpdate()
+    window.addEventListener("resize", scheduleFlowUpdate)
+
+    if ("ResizeObserver" in window) {
+      const flowResizeObserver = new ResizeObserver(scheduleFlowUpdate)
+      flowResizeObserver.observe(flowBoard)
+    }
+  })
+</script>
+</body>
+</html>
