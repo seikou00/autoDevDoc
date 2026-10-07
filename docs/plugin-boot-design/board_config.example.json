@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "plugin": {
+    "id": "autodev-planning-kanban",
+    "name": "AutoBizDevOps-Plugin-Lite",
+    "version": "1.1.6",
+    "description": "需求、规格、计划与增量编码四阶段插件"
+  },
+  "host": {
+    "adapter": "kanban-v1",
+    "nodeIds": {
+      "prd": "biz.prd",
+      "specs": "dev.specs",
+      "plan": "dev.plan",
+      "code": "dev.code"
+    }
+  },
+  "storage": {
+    "directory": ".autobizdevops"
+  },
+  "workflow": {
+    "label": "需求开发",
+    "nodes": [
+      {
+        "id": "prd",
+        "label": "需求清洗",
+        "group": "Biz",
+        "skill": "autobiz-prd",
+        "outputs": ["requirements"]
+      },
+      {
+        "id": "specs",
+        "label": "规格生成",
+        "group": "Dev",
+        "skill": "autodev-sepc",
+        "inputs": ["requirements"],
+        "outputs": ["proposal", "specs", "design"],
+        "runtimePolicy": {
+          "agentMode": "multi",
+          "toolCustomConfig": {"task": {"enabled": true}}
+        }
+      },
+      {
+        "id": "plan",
+        "label": "任务计划",
+        "group": "Dev",
+        "skill": "autodev-plan",
+        "inputs": ["requirements", "proposal", "specs", "design"],
+        "outputs": ["plan"],
+        "runtimePolicy": {
+          "agentMode": "multi",
+          "toolCustomConfig": {"task": {"enabled": true}},
+          "subagentConfig": {
+            "disabledBuiltinSubagents": ["Explore", "critic"],
+            "customSubagentFiles": [
+              "agents/explore.md",
+              "agents/critic_autodev_plan_zh.md"
+            ]
+          }
+        }
+      },
+      {
+        "id": "code",
+        "label": "增量编码",
+        "group": "Dev",
+        "skill": "autodev-code",
+        "inputs": ["requirements", "proposal", "specs", "design", "plan"],
+        "runtimePolicy": {"agentMode": "agent_team"}
+      }
+    ]
+  },
+  "artifacts": {
+    "requirements": {"label": "结构化需求", "path": "PRD.md"},
+    "proposal": {"label": "变更提案", "path": "proposal.md"},
+    "specs": {"label": "行为规格", "path": "specs/*/spec.md"},
+    "design": {"label": "技术设计", "path": "design.md"},
+    "plan": {"label": "实施计划", "path": "plan.md", "legacyPaths": ["PLAN.md"]}
+  }
+}

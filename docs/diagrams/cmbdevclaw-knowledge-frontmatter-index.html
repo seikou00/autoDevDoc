@@ -1,0 +1,1347 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>知识库索引改由 frontmatter 扫描生成</title>
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.js" defer></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #faf9f6;
+      --foreground: #292524;
+      --card: #ffffff;
+      --card-foreground: #292524;
+      --muted: #f5f3ef;
+      --muted-foreground: #746d65;
+      --border: #ddd9d2;
+      --viz-series-1: #5688c9;
+      --viz-series-2: #d18843;
+      --viz-series-3: #826bc2;
+      --viz-series-4: #4f9c78;
+      --shadow-soft: 0 6px 20px rgba(41, 37, 36, 0.08);
+      --shadow-strong: 0 18px 48px rgba(41, 37, 36, 0.12);
+      --font-size-base: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background:
+        radial-gradient(
+          circle at 8% 0%,
+          color-mix(in srgb, var(--viz-series-2) 9%, transparent),
+          transparent 34%
+        ),
+        radial-gradient(
+          circle at 92% 100%,
+          color-mix(in srgb, var(--viz-series-4) 8%, transparent),
+          transparent 32%
+        ),
+        var(--background);
+      color: var(--foreground);
+      font-family:
+        "PingFang SC",
+        "Microsoft YaHei",
+        "Noto Sans CJK SC",
+        system-ui,
+        sans-serif;
+      font-size: var(--font-size-base);
+      line-height: 1.5;
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    h1,
+    h2,
+    h3 {
+      color: var(--foreground);
+      font-weight: 500;
+    }
+
+    .text-muted {
+      color: var(--muted-foreground);
+    }
+
+    #cmbdevclaw-knowledge-frontmatter-index {
+      margin: 0 auto;
+      max-width: 1360px;
+    }
+
+    @media (max-width: 680px) {
+      body {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div id="cmbdevclaw-knowledge-frontmatter-index" class="kfi-root">
+
+  <header class="kfi-header">
+    <span class="kfi-eyebrow">CMBDevClaw · 知识沉淀机制变更</span>
+    <h1>知识库索引改由 frontmatter 扫描生成</h1>
+    <p class="kfi-lede">
+      知识库仓不再维护手写的 <code>agents.manifest.json</code>。改为每份知识文档在头部自带 frontmatter，
+      插件在同步时扫描全库、<b>自动生成</b>索引与各级入口文档。
+      对使用方（发布单元勾选、会话注入）完全无感——生成的索引沿用原有 schema，注入链路一行代码没改。
+    </p>
+    <div class="kfi-meta">
+      <span class="kfi-chip kfi-chip-ok"><i data-lucide="check" aria-hidden="true"></i>已合入 dev_0810</span>
+      <span class="kfi-chip">新增 1 个模块 · 973 行</span>
+      <span class="kfi-chip">测试 816 全绿</span>
+      <span class="kfi-chip">Python 3.7.3 实跑通过</span>
+    </div>
+  </header>
+
+  <!-- ============ 一、改了什么 ============ -->
+  <section class="kfi-section">
+    <div class="kfi-section-head">
+      <span class="kfi-section-no">01</span>
+      <div>
+        <h2>改了什么</h2>
+        <p class="text-muted">同一件事——「哪些发布单元可选、每个单元读哪份约束」——的答案来源换了。</p>
+      </div>
+    </div>
+
+    <div class="kfi-ba">
+      <div class="kfi-ba-col kfi-ba-before">
+        <div class="kfi-ba-label"><i data-lucide="file-x-2" aria-hidden="true"></i>改前 · 手写注册表</div>
+        <div class="kfi-node">
+          <h3>知识库仓维护 <code>agents.manifest.json</code></h3>
+          <span class="text-muted">人工登记每个系统、每个发布单元，以及它们各自对应的约束文档路径。</span>
+        </div>
+        <div class="kfi-arrow-down" aria-hidden="true"><i data-lucide="arrow-down"></i></div>
+        <div class="kfi-node">
+          <h3>插件读清单</h3>
+          <span class="text-muted">按 <code>agentsPath</code> 找文件、注入。</span>
+        </div>
+        <ul class="kfi-cons">
+          <li>新增文档要同时改 md 和 json，两处不同步就漂移</li>
+          <li>路径手写，拼错了不报错，静默降级成本地兜底</li>
+          <li>归属只能靠一层 <code>systemId</code>，表达不了实际结构</li>
+        </ul>
+      </div>
+
+      <div class="kfi-ba-mid" aria-hidden="true">
+        <span class="kfi-ba-arrow"><i data-lucide="arrow-right"></i></span>
+      </div>
+
+      <div class="kfi-ba-col kfi-ba-after">
+        <div class="kfi-ba-label"><i data-lucide="file-check-2" aria-hidden="true"></i>改后 · 文档自描述</div>
+        <div class="kfi-node">
+          <h3>每份 md 头部自带 frontmatter</h3>
+          <span class="text-muted">文档自己声明「我属于哪个子产品、哪个发布单元、我是什么类型」。</span>
+        </div>
+        <div class="kfi-arrow-down" aria-hidden="true"><i data-lucide="arrow-down"></i></div>
+        <div class="kfi-node">
+          <h3>插件扫描后自动生成索引</h3>
+          <span class="text-muted">同步时遍历全库，产出索引与各级入口文档。</span>
+        </div>
+        <ul class="kfi-pros">
+          <li>沉淀只写一处，索引是派生物，不存在两处不同步</li>
+          <li>路径由扫描得出，天然不会拼错</li>
+          <li>归属写在文档里，目录结构怎么摆都不影响</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 二、为什么要改 ============ -->
+  <section class="kfi-section">
+    <div class="kfi-section-head">
+      <span class="kfi-section-no">02</span>
+      <div>
+        <h2>为什么要改</h2>
+        <p class="text-muted">不是理论洁癖——拿当前生产知识库（11 个系统 / 26 个发布单元 / 546 份文档）实测出来的三个问题。</p>
+      </div>
+    </div>
+
+    <div class="kfi-evidence">
+      <div class="kfi-ev-card">
+        <div class="kfi-ev-num">5<span>/26</span></div>
+        <h3>发布单元没有名字</h3>
+        <span class="text-muted">
+          清单里 <code>description</code> 是空串，用户在勾选列表上只看得到
+          <code>LF39.18_focusone_util</code> 这种 id。手工维护的字段，漏填是必然的。
+        </span>
+      </div>
+      <div class="kfi-ev-card">
+        <div class="kfi-ev-num">3<span>种</span></div>
+        <h3>入口文件名不统一</h3>
+        <span class="text-muted">
+          <code>serivce-doc-dependency-map.md</code> 15 个、<code>spec-map.md</code> 7 个、
+          <code>AGENTS.md</code> 4 个。而且那 15 个的 <code>serivce</code> 本身就是拼错的。
+        </span>
+      </div>
+      <div class="kfi-ev-card kfi-ev-card-key">
+        <div class="kfi-ev-num">6<span>/7</span></div>
+        <h3>目录结构表达不了归属</h3>
+        <span class="text-muted">
+          <code>systemId</code> 与目录名对不上（<code>LF39.18</code> → <code>LF3918中台导航/</code>）。
+          更关键的是 <code>LF3905/</code> 一个目录同时属于 <code>LF39.05</code> 和 <code>LF39.05_W</code>
+          两个 systemId —— 这种归属<b>只有写在文档里才表达得出来</b>。
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 三、新链路 ============ -->
+  <section class="kfi-section">
+    <div class="kfi-section-head">
+      <span class="kfi-section-no">03</span>
+      <div>
+        <h2>新链路怎么走</h2>
+        <p class="text-muted">知识库只管写文档，插件负责把文档变成索引，两条既有消费链路的输入形状不变。</p>
+      </div>
+    </div>
+
+    <section class="kfi-shell" aria-label="frontmatter 扫描生成链路">
+      <div class="kfi-board">
+
+        <section class="kfi-group kfi-group-kb" aria-labelledby="kfi-kb-title">
+          <div class="kfi-group-heading">
+            <h2 id="kfi-kb-title">组织知识库</h2>
+            <span class="text-muted">agents 仓库 · 只有文档，没有注册表</span>
+          </div>
+          <div class="kfi-group-grid kfi-grid-kb">
+            <div class="kfi-node kfi-node-code" id="kfi-a1">
+              <div class="kfi-code-title">
+                <i data-lucide="file-code-2" aria-hidden="true"></i>
+                <h3><code>local_glossary.md</code></h3>
+              </div>
+              <pre class="kfi-code">---
+<i>type</i>: <s>Service Knowledge</s>
+<i>title</i>: <s>领域术语表</s>
+<i>description</i>: <s>业务术语与缩写</s>
+<i>sub_product</i>: <s>LF39.18</s>
+<i>deploy_unit</i>: <s>LF39.18_focusone</s>
+<i>tags</i>:
+  - <s>术语表</s>
+<i>timestamp</i>: <s>2025-07-29</s>
+---
+
+# 领域术语表 ...</pre>
+              <div class="kfi-chips">
+                <span class="kfi-chip-sm">deploy_unit 有值 → 单元级</span>
+                <span class="kfi-chip-sm">留空 → 系统级</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="kfi-group kfi-group-plugin" aria-labelledby="kfi-plugin-title">
+          <div class="kfi-group-heading">
+            <h2 id="kfi-plugin-title">插件</h2>
+            <span class="text-muted">同步时自动执行</span>
+          </div>
+          <div class="kfi-group-grid kfi-grid-plugin">
+            <div class="kfi-node" id="kfi-b1">
+              <i data-lucide="scan-search" aria-hidden="true"></i>
+              <h3><code>knowledge_index</code></h3>
+              <span class="text-muted">
+                遍历全库 md，只读文件头不读正文；按 <code>sub_product</code> / <code>deploy_unit</code> 分组；
+                写错头的文档记 warning 后跳过，不拖垮整库同步。
+              </span>
+            </div>
+            <div class="kfi-node kfi-node-gen" id="kfi-b2">
+              <i data-lucide="package" aria-hidden="true"></i>
+              <h3>生成物</h3>
+              <span class="text-muted"><code>knowledge.index.json</code> — 沿用原 schema</span>
+              <span class="text-muted"><code>.entries/&lt;子产品&gt;/&lt;发布单元&gt;.md</code> — 入口文档，正文是自动拼出的文档地图</span>
+              <div class="kfi-chips">
+                <span class="kfi-chip-sm">只写进本地缓存</span>
+                <span class="kfi-chip-sm">不回推知识库仓</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="kfi-group kfi-group-use" aria-labelledby="kfi-use-title">
+          <div class="kfi-group-heading">
+            <h2 id="kfi-use-title">消费链路</h2>
+            <span class="text-muted">两条都<b>零改动</b></span>
+          </div>
+          <div class="kfi-group-grid kfi-grid-use">
+            <div class="kfi-node" id="kfi-c1">
+              <i data-lucide="list-checks" aria-hidden="true"></i>
+              <h3>发布单元列表</h3>
+              <span class="text-muted">
+                <code>sync_agents</code> 输出 <code>supported_deploy_units</code>，
+                写回 board_config，成为用户创建 Feature 时的勾选项。
+              </span>
+            </div>
+            <div class="kfi-node" id="kfi-c2">
+              <i data-lucide="file-input" aria-hidden="true"></i>
+              <h3>会话注入</h3>
+              <span class="text-muted">
+                <code>render_session_context</code> 按选中单元取入口文档全文，
+                拼进 sessionContext。<b>1126 行一行未改。</b>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <svg class="kfi-overlay" aria-hidden="true">
+          <defs>
+            <marker id="kfi-arrowhead" markerHeight="9" markerUnits="userSpaceOnUse"
+                    markerWidth="9" orient="auto" refX="8" refY="4.5">
+              <path d="M 0 0 L 9 4.5 L 0 9 Z"></path>
+            </marker>
+          </defs>
+        </svg>
+        <span class="kfi-step" id="kfi-s1">1</span>
+        <span class="kfi-step" id="kfi-s2">2</span>
+        <span class="kfi-step" id="kfi-s3">3</span>
+        <span class="kfi-step" id="kfi-s4">4</span>
+      </div>
+
+      <div class="kfi-legend">
+        <p>
+          <span class="kfi-step kfi-step-inline">1</span>扫描全库 frontmatter
+          <span class="kfi-step kfi-step-inline">2</span>分组后生成索引与入口文档
+          <span class="kfi-step kfi-step-inline">3</span>索引 → 可选发布单元列表
+          <span class="kfi-step kfi-step-inline">4</span>索引 + 入口全文 → 会话注入
+        </p>
+      </div>
+    </section>
+  </section>
+
+  <!-- ============ 四、沉淀方要照做的 ============ -->
+  <section class="kfi-section">
+    <div class="kfi-section-head">
+      <span class="kfi-section-no">04</span>
+      <div>
+        <h2>沉淀方要照做的</h2>
+        <p class="text-muted">只有一件事：每份 md 头部加一段 <code>---</code> 围栏的 frontmatter。</p>
+      </div>
+    </div>
+
+    <div class="kfi-table-wrap">
+      <table class="kfi-table">
+        <thead>
+          <tr><th>字段</th><th>必填</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>type</code></td><td><span class="kfi-req">必填</span></td>
+            <td>四选一：<code>product knowledge</code> / <code>service knowledge</code> /
+                <code>component reference</code> / <code>reference</code>。大小写不敏感。</td>
+          </tr>
+          <tr>
+            <td><code>title</code></td><td><span class="kfi-req">必填</span></td>
+            <td>文档标题。系统级 <code>AGENTS.md</code> 的 title 会成为子产品展示名。</td>
+          </tr>
+          <tr>
+            <td><code>description</code></td><td><span class="kfi-req">必填</span></td>
+            <td>一句话说明。会被拼进生成的文档地图，是 AI 判断「要不要读这份」的唯一依据。</td>
+          </tr>
+          <tr>
+            <td><code>sub_product</code></td><td><span class="kfi-req">必填</span></td>
+            <td>子产品编号，如 <code>LF39.18</code>。等同原清单里的 <code>systemId</code>。</td>
+          </tr>
+          <tr>
+            <td><code>deploy_unit</code></td><td><span class="kfi-opt">可选</span></td>
+            <td><b>有值 = 单元级文档，留空 = 系统级文档。</b>这是分层的唯一开关。</td>
+          </tr>
+          <tr>
+            <td><code>tags</code> / <code>timestamp</code></td><td><span class="kfi-opt">可选</span></td>
+            <td>不影响索引生成。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="kfi-callout kfi-callout-warn">
+      <i data-lucide="triangle-alert" aria-hidden="true"></i>
+      <div>
+        <b>写错了不会静默丢失。</b>
+        缺字段、type 写错、同一发布单元挂到两个子产品下——这四类问题都会带着「修复：……」的具体指导
+        进入同步结果的 <code>warnings</code>，由界面暴露给沉淀方，而不是悄悄跳过。
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 五、灰度 ============ -->
+  <section class="kfi-section">
+    <div class="kfi-section-head">
+      <span class="kfi-section-no">05</span>
+      <div>
+        <h2>怎么平滑切换</h2>
+        <p class="text-muted">不需要开关，也不需要约定「知识库和插件谁先升级」。三种状态都能正常工作。</p>
+      </div>
+    </div>
+
+    <div class="kfi-states">
+      <div class="kfi-state kfi-state-legacy">
+        <div class="kfi-state-tag">未迁移</div>
+        <h3>库里全是裸 md</h3>
+        <span class="text-muted">扫不到任何 frontmatter → <b>不生成索引</b> → 自动回落读手写清单。</span>
+        <div class="kfi-state-result">行为与改造前完全一致</div>
+      </div>
+      <div class="kfi-state kfi-state-mixed">
+        <div class="kfi-state-tag">迁移中</div>
+        <h3>一部分文档改好了</h3>
+        <span class="text-muted">生成的索引覆盖已迁移部分，未迁移的每份一条 warning，进度肉眼可见。</span>
+        <div class="kfi-state-result">可以按子产品分批推进</div>
+      </div>
+      <div class="kfi-state kfi-state-done">
+        <div class="kfi-state-tag">已迁移</div>
+        <h3>全库带 frontmatter</h3>
+        <span class="text-muted">索引完全由扫描得出，知识库仓里的 <code>agents.manifest.json</code> 可以删掉。</span>
+        <div class="kfi-state-result">手写注册表正式退场</div>
+      </div>
+    </div>
+
+    <div class="kfi-callout">
+      <i data-lucide="key-round" aria-hidden="true"></i>
+      <div>
+        <b>关键实现细节：扫不到条目时绝不能写出空索引。</b>
+        插件读索引的优先级是「生成的 &gt; 手写的」。如果照常写一份
+        <code>{"systems": []}</code>，回落分支就永远进不去，未迁移知识库的所有发布单元会从界面上<b>静默消失</b>。
+        所以 0 条目时直接跳过落盘，并清掉可能残留的旧产物。
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 六、落地情况 ============ -->
+  <section class="kfi-section">
+    <div class="kfi-section-head">
+      <span class="kfi-section-no">06</span>
+      <div>
+        <h2>落地情况</h2>
+        <p class="text-muted">改动集中在新增模块，既有链路几乎没碰。</p>
+      </div>
+    </div>
+
+    <div class="kfi-impact">
+      <div class="kfi-imp kfi-imp-new">
+        <div class="kfi-imp-head"><i data-lucide="file-plus-2" aria-hidden="true"></i>新增</div>
+        <ul>
+          <li><code>hooks/knowledge_index.py</code> <span class="text-muted">544 行</span></li>
+          <li><code>tests/test_knowledge_index.py</code> <span class="text-muted">429 行 / 37 例</span></li>
+        </ul>
+      </div>
+      <div class="kfi-imp kfi-imp-mod">
+        <div class="kfi-imp-head"><i data-lucide="file-pen-line" aria-hidden="true"></i>小改</div>
+        <ul>
+          <li><code>agents_repo.py</code> <span class="text-muted">索引优先级 +26 行</span></li>
+          <li><code>sync_agents.py</code> <span class="text-muted">接入生成 + warnings +33 行</span></li>
+        </ul>
+      </div>
+      <div class="kfi-imp kfi-imp-zero">
+        <div class="kfi-imp-head"><i data-lucide="shield-check" aria-hidden="true"></i>零改动</div>
+        <ul>
+          <li><code>render_session_context.py</code> <span class="text-muted">1126 行</span></li>
+          <li><code>board_config.json</code></li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="kfi-note">
+      能做到零改动，是因为<b>生成的索引沿用了原有 manifest 的 schema</b>——
+      下游不关心这份 JSON 是人写的还是机器扫出来的。这也是整个方案里最省事的一个决定。
+    </p>
+
+    <div class="kfi-verify">
+      <span><i data-lucide="check-circle-2" aria-hidden="true"></i>全量测试 816 通过</span>
+      <span><i data-lucide="check-circle-2" aria-hidden="true"></i>Python 3.7.3 实跑（随包分发的版本下限）</span>
+      <span><i data-lucide="check-circle-2" aria-hidden="true"></i>真实知识库回落路径实测</span>
+    </div>
+
+    <div class="kfi-callout kfi-callout-open">
+      <i data-lucide="circle-help" aria-hidden="true"></i>
+      <div>
+        <b>还留一个待定项：发布单元的展示名。</b>
+        新格式里没有「发布单元叫什么」这个字段——<code>title</code> 是每份文档自己的标题，
+        一个单元下十来份文档就有十来个 title，取哪个都不对。
+        当前降级成由界面传入的名称兜底（与现状一致）。
+        若要让知识库掌控这个名字，需要在 frontmatter 契约里补一个字段。
+      </div>
+    </div>
+  </section>
+
+  <footer class="kfi-footer text-muted">
+    CMBDevClaw · 知识沉淀机制变更说明 · dev_0810
+  </footer>
+</div>
+
+<style>
+  #cmbdevclaw-knowledge-frontmatter-index {
+    --kfi-kb: var(--viz-series-2);
+    --kfi-plugin: var(--viz-series-4);
+    --kfi-use: var(--viz-series-1);
+    --kfi-accent3: var(--viz-series-3);
+    --kfi-flow: #57534e;
+    --kfi-mono: "SF Mono", "SFMono-Regular", ui-monospace, "Menlo", "Consolas", monospace;
+    color: var(--foreground);
+    width: 100%;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index code {
+    font-family: var(--kfi-mono);
+    font-size: 0.88em;
+    overflow-wrap: anywhere;
+  }
+
+  /* ---------- header ---------- */
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-header {
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 82%, var(--foreground));
+    border-left: 6px solid var(--kfi-kb);
+    border-radius: 20px;
+    box-shadow: var(--shadow-strong);
+    margin-bottom: 26px;
+    padding: 24px 26px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-eyebrow {
+    color: var(--kfi-kb);
+    font-size: 0.82rem;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-header h1 {
+    font-size: 1.7rem;
+    font-weight: 700;
+    margin: 6px 0 10px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-lede {
+    color: var(--muted-foreground);
+    font-size: 0.95rem;
+    margin: 0;
+    max-width: 78ch;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-lede b {
+    color: var(--foreground);
+    font-weight: 650;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-chip {
+    align-items: center;
+    background: color-mix(in srgb, var(--muted) 70%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+    border-radius: 999px;
+    color: var(--muted-foreground);
+    display: inline-flex;
+    font-size: 0.8rem;
+    gap: 5px;
+    padding: 3px 11px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-chip-ok {
+    background: color-mix(in srgb, var(--kfi-plugin) 12%, var(--card));
+    border-color: color-mix(in srgb, var(--kfi-plugin) 40%, var(--border));
+    color: color-mix(in srgb, var(--kfi-plugin) 80%, var(--foreground));
+    font-weight: 650;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-chip > svg {
+    height: 13px;
+    width: 13px;
+  }
+
+  /* ---------- section scaffold ---------- */
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-section {
+    margin-bottom: 34px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-section-head {
+    align-items: start;
+    display: flex;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-section-no {
+    background: var(--foreground);
+    border-radius: 10px;
+    color: var(--card);
+    flex: none;
+    font-family: var(--kfi-mono);
+    font-size: 0.85rem;
+    font-weight: 650;
+    padding: 5px 9px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-section-head h2 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-section-head p {
+    font-size: 0.9rem;
+    margin: 3px 0 0;
+  }
+
+  /* ---------- node (shared card) ---------- */
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-node {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--border) 88%, var(--foreground));
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(41, 37, 36, 0.07);
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    min-width: 0;
+    padding: 14px;
+    position: relative;
+    z-index: 1;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-node h3 {
+    font-size: 1rem;
+    font-weight: 650;
+    margin: 0;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-node .text-muted {
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-node > svg {
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--kfi-accent) 15%, transparent);
+    color: var(--kfi-accent);
+    height: 34px;
+    padding: 7px;
+    width: 34px;
+  }
+
+  /* ---------- 01 before / after ---------- */
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ba {
+    align-items: start;
+    display: grid;
+    gap: 18px;
+    grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1fr);
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ba-col {
+    border: 1px solid color-mix(in srgb, var(--kfi-accent) 40%, var(--border));
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--kfi-accent) 7%, var(--card));
+    box-shadow: var(--shadow-soft);
+    display: grid;
+    gap: 10px;
+    padding: 16px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ba-before { --kfi-accent: var(--muted-foreground); }
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ba-after { --kfi-accent: var(--kfi-plugin); }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ba-label {
+    align-items: center;
+    color: var(--kfi-accent);
+    display: flex;
+    font-size: 0.88rem;
+    font-weight: 700;
+    gap: 6px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ba-label > svg {
+    height: 17px;
+    width: 17px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-arrow-down {
+    color: color-mix(in srgb, var(--kfi-accent) 60%, transparent);
+    display: grid;
+    justify-items: center;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-arrow-down > svg {
+    height: 18px;
+    width: 18px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ba-mid {
+    align-self: center;
+    display: grid;
+    justify-items: center;
+    padding-top: 60px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ba-arrow {
+    align-items: center;
+    background: var(--foreground);
+    border-radius: 999px;
+    color: var(--card);
+    display: inline-flex;
+    height: 32px;
+    justify-content: center;
+    width: 32px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ba-arrow > svg {
+    height: 17px;
+    width: 17px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-cons,
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-pros {
+    display: grid;
+    gap: 5px;
+    font-size: 0.85rem;
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-cons li,
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-pros li {
+    color: var(--muted-foreground);
+    padding-left: 20px;
+    position: relative;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-cons li::before {
+    color: color-mix(in srgb, #b4553f 85%, transparent);
+    content: "✕";
+    font-weight: 700;
+    left: 3px;
+    position: absolute;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-pros li::before {
+    color: var(--kfi-plugin);
+    content: "✓";
+    font-weight: 700;
+    left: 3px;
+    position: absolute;
+  }
+
+  /* ---------- 02 evidence ---------- */
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-evidence {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ev-card {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--border) 88%, var(--foreground));
+    border-radius: 14px;
+    box-shadow: var(--shadow-soft);
+    display: grid;
+    align-content: start;
+    gap: 7px;
+    padding: 18px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ev-card-key {
+    border: 2px solid var(--kfi-kb);
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--kfi-kb) 18%, transparent);
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ev-num {
+    color: var(--kfi-kb);
+    font-family: var(--kfi-mono);
+    font-size: 2.1rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ev-num span {
+    font-size: 1.05rem;
+    opacity: 0.65;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ev-card h3 {
+    font-size: 0.98rem;
+    font-weight: 650;
+    margin: 0;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-ev-card .text-muted {
+    font-size: 0.85rem;
+  }
+
+  /* ---------- 03 flow board ---------- */
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-shell {
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 82%, var(--foreground));
+    border-radius: 20px;
+    box-shadow: var(--shadow-strong);
+    padding: 20px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-board {
+    display: grid;
+    gap: 60px;
+    grid-template-columns: 330px minmax(0, 1fr) 300px;
+    position: relative;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-group {
+    border: 1px solid color-mix(in srgb, var(--kfi-accent) 42%, var(--border));
+    border-left: 6px solid var(--kfi-accent);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--kfi-accent) 8%, var(--card));
+    box-shadow: var(--shadow-soft);
+    padding: 14px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-group-kb { --kfi-accent: var(--kfi-kb); }
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-group-plugin { --kfi-accent: var(--kfi-plugin); }
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-group-use { --kfi-accent: var(--kfi-use); }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-group-heading {
+    display: grid;
+    gap: 0;
+    margin-bottom: 14px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-group-heading h2 {
+    color: var(--kfi-accent);
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-group-heading span {
+    font-size: 0.85rem;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-group-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-grid-plugin { gap: 54px; }
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-grid-use { gap: 60px; }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-code-title {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-code-title > svg {
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--kfi-accent) 15%, transparent);
+    color: var(--kfi-accent);
+    flex: none;
+    height: 30px;
+    padding: 6px;
+    width: 30px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-node-code {
+    border: 2px solid var(--kfi-accent);
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--kfi-accent) 18%, transparent);
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-node-gen {
+    border: 2px solid var(--kfi-accent);
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--kfi-accent) 18%, transparent);
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-code {
+    background: color-mix(in srgb, var(--muted) 70%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+    border-radius: 8px;
+    color: var(--muted-foreground);
+    font-family: var(--kfi-mono);
+    font-size: 0.72rem;
+    line-height: 1.6;
+    margin: 2px 0 0;
+    overflow-x: auto;
+    padding: 10px 12px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-code i {
+    color: color-mix(in srgb, var(--kfi-kb) 78%, var(--foreground));
+    font-style: normal;
+    font-weight: 650;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-code s {
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-chip-sm {
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+    border: 1px solid color-mix(in srgb, var(--kfi-accent) 38%, var(--border));
+    border-radius: 999px;
+    color: var(--muted-foreground);
+    font-size: 0.76rem;
+    padding: 2px 9px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-overlay {
+    height: 100%;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
+    position: absolute;
+    width: 100%;
+    z-index: 2;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-overlay marker#kfi-arrowhead path {
+    fill: var(--kfi-flow);
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-flow-path {
+    fill: none;
+    marker-end: url("#kfi-arrowhead");
+    stroke: var(--kfi-flow);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-step {
+    align-items: center;
+    background: var(--foreground);
+    border: 2px solid var(--card);
+    border-radius: 999px;
+    color: var(--card);
+    display: inline-flex;
+    font-family: var(--kfi-mono);
+    font-size: 11px;
+    font-weight: 650;
+    height: 20px;
+    justify-content: center;
+    width: 20px;
+    z-index: 3;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-board > .kfi-step {
+    pointer-events: none;
+    position: absolute;
+    transform: translate(-50%, -50%);
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-legend {
+    display: grid;
+    gap: 2px;
+    justify-items: center;
+    margin-top: 18px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-legend p {
+    align-items: center;
+    color: var(--muted-foreground);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.88rem;
+    gap: 6px 8px;
+    justify-content: center;
+    margin: 0;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-step-inline {
+    border: 0;
+    height: 17px;
+    width: 17px;
+  }
+
+  /* ---------- 04 table ---------- */
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-table-wrap {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--border) 88%, var(--foreground));
+    border-radius: 14px;
+    box-shadow: var(--shadow-soft);
+    overflow-x: auto;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-table {
+    border-collapse: collapse;
+    font-size: 0.88rem;
+    min-width: 660px;
+    width: 100%;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-table th {
+    background: color-mix(in srgb, var(--muted) 74%, var(--card));
+    color: var(--muted-foreground);
+    font-weight: 650;
+    text-align: left;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-table th,
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-table td {
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    padding: 10px 14px;
+    vertical-align: top;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-table tr:last-child td {
+    border-bottom: 0;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-table td:first-child {
+    white-space: nowrap;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-req,
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-opt {
+    border-radius: 999px;
+    font-size: 0.76rem;
+    padding: 2px 9px;
+    white-space: nowrap;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-req {
+    background: color-mix(in srgb, var(--kfi-kb) 15%, var(--card));
+    color: color-mix(in srgb, var(--kfi-kb) 82%, var(--foreground));
+    font-weight: 650;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-opt {
+    background: color-mix(in srgb, var(--muted) 80%, var(--card));
+    color: var(--muted-foreground);
+  }
+
+  /* ---------- callout ---------- */
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-callout {
+    align-items: start;
+    background: color-mix(in srgb, var(--kfi-accent3) 8%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--kfi-accent3) 38%, var(--border));
+    border-left: 5px solid var(--kfi-accent3);
+    border-radius: 12px;
+    display: flex;
+    font-size: 0.88rem;
+    gap: 11px;
+    margin-top: 16px;
+    padding: 14px 16px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-callout > svg {
+    color: var(--kfi-accent3);
+    flex: none;
+    height: 20px;
+    margin-top: 1px;
+    width: 20px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-callout-warn {
+    background: color-mix(in srgb, var(--kfi-kb) 8%, var(--card));
+    border-color: color-mix(in srgb, var(--kfi-kb) 38%, var(--border));
+    border-left-color: var(--kfi-kb);
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-callout-warn > svg { color: var(--kfi-kb); }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-callout-open {
+    background: color-mix(in srgb, var(--muted) 60%, var(--card));
+    border-color: color-mix(in srgb, var(--border) 90%, var(--foreground));
+    border-left-color: var(--muted-foreground);
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-callout-open > svg { color: var(--muted-foreground); }
+
+  /* ---------- 05 states ---------- */
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-states {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-state {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--kfi-accent) 40%, var(--border));
+    border-top: 4px solid var(--kfi-accent);
+    border-radius: 14px;
+    box-shadow: var(--shadow-soft);
+    display: grid;
+    align-content: start;
+    gap: 7px;
+    padding: 16px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-state-legacy { --kfi-accent: var(--muted-foreground); }
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-state-mixed { --kfi-accent: var(--kfi-kb); }
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-state-done { --kfi-accent: var(--kfi-plugin); }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-state-tag {
+    color: var(--kfi-accent);
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-state h3 {
+    font-size: 0.98rem;
+    font-weight: 650;
+    margin: 0;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-state .text-muted {
+    font-size: 0.85rem;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-state-result {
+    background: color-mix(in srgb, var(--kfi-accent) 12%, var(--card));
+    border-radius: 8px;
+    color: color-mix(in srgb, var(--kfi-accent) 82%, var(--foreground));
+    font-size: 0.82rem;
+    font-weight: 650;
+    margin-top: 3px;
+    padding: 6px 10px;
+  }
+
+  /* ---------- 06 impact ---------- */
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-impact {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-imp {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--kfi-accent) 40%, var(--border));
+    border-radius: 14px;
+    box-shadow: var(--shadow-soft);
+    padding: 16px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-imp-new { --kfi-accent: var(--kfi-plugin); }
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-imp-mod { --kfi-accent: var(--kfi-kb); }
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-imp-zero { --kfi-accent: var(--kfi-use); }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-imp-head {
+    align-items: center;
+    color: var(--kfi-accent);
+    display: flex;
+    font-size: 0.9rem;
+    font-weight: 700;
+    gap: 6px;
+    margin-bottom: 9px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-imp-head > svg {
+    height: 17px;
+    width: 17px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-imp ul {
+    display: grid;
+    gap: 6px;
+    font-size: 0.86rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-imp .text-muted {
+    font-size: 0.8rem;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-note {
+    color: var(--muted-foreground);
+    font-size: 0.88rem;
+    margin: 16px 0 0;
+    max-width: 82ch;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-note b {
+    color: var(--foreground);
+    font-weight: 650;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-verify {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin-top: 14px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-verify span {
+    align-items: center;
+    color: var(--muted-foreground);
+    display: inline-flex;
+    font-size: 0.86rem;
+    gap: 6px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-verify svg {
+    color: var(--kfi-plugin);
+    height: 16px;
+    width: 16px;
+  }
+
+  #cmbdevclaw-knowledge-frontmatter-index .kfi-footer {
+    border-top: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+    font-size: 0.82rem;
+    margin-top: 30px;
+    padding-top: 14px;
+    text-align: center;
+  }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1150px) {
+    #cmbdevclaw-knowledge-frontmatter-index .kfi-board {
+      gap: 14px;
+      grid-template-columns: 1fr;
+    }
+
+    #cmbdevclaw-knowledge-frontmatter-index .kfi-grid-plugin,
+    #cmbdevclaw-knowledge-frontmatter-index .kfi-grid-use {
+      gap: 12px;
+    }
+
+    #cmbdevclaw-knowledge-frontmatter-index .kfi-overlay,
+    #cmbdevclaw-knowledge-frontmatter-index .kfi-board > .kfi-step {
+      display: none;
+    }
+
+    #cmbdevclaw-knowledge-frontmatter-index .kfi-evidence,
+    #cmbdevclaw-knowledge-frontmatter-index .kfi-states,
+    #cmbdevclaw-knowledge-frontmatter-index .kfi-impact {
+      grid-template-columns: 1fr;
+    }
+
+    #cmbdevclaw-knowledge-frontmatter-index .kfi-ba {
+      grid-template-columns: 1fr;
+    }
+
+    #cmbdevclaw-knowledge-frontmatter-index .kfi-ba-mid {
+      padding-top: 0;
+      transform: rotate(90deg);
+    }
+  }
+</style>
+<script>
+  window.addEventListener("DOMContentLoaded", () => {
+    if (window.lucide) {
+      window.lucide.createIcons({ attrs: { "stroke-width": 1.8 } })
+    }
+
+    const board = document.querySelector("#cmbdevclaw-knowledge-frontmatter-index .kfi-board")
+    const overlay = document.querySelector("#cmbdevclaw-knowledge-frontmatter-index .kfi-overlay")
+    if (!board || !overlay) return
+
+    // straight：纯水平直线，两端共用同一 y（起点中线 + oy*半高），编号压在线上
+    // kind:"v"：同列上下相邻卡片的竖直连线
+    const flows = [
+      { from: "kfi-a1", to: "kfi-b1", straight: true, oy: -0.55, step: "kfi-s1" },
+      { from: "kfi-b1", to: "kfi-b2", kind: "v", step: "kfi-s2" },
+      { from: "kfi-b2", to: "kfi-c1", fa: "right", fb: "left", ofA: -0.4, ofB: 0, step: "kfi-s3" },
+      { from: "kfi-b2", to: "kfi-c2", fa: "right", fb: "left", ofA: 0.4, ofB: 0, step: "kfi-s4" }
+    ]
+
+    const paths = flows.map((flow) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", "path")
+      el.setAttribute("class", "kfi-flow-path")
+      overlay.appendChild(el)
+      return { flow, el }
+    })
+
+    const rectOf = (id, boardRect) => {
+      const rect = document.getElementById(id).getBoundingClientRect()
+      return {
+        left: rect.left - boardRect.left,
+        right: rect.right - boardRect.left,
+        top: rect.top - boardRect.top,
+        bottom: rect.bottom - boardRect.top,
+        cx: rect.left - boardRect.left + rect.width / 2,
+        cy: rect.top - boardRect.top + rect.height / 2,
+        hh: rect.height / 2
+      }
+    }
+
+    // 直角圆角折线：水平出线 → 列间中线转折 → 水平进入目标边
+    const elbowH = (x0, y0, x1, y1) => {
+      if (Math.abs(y1 - y0) < 2) {
+        return { d: `M ${x0} ${y0} L ${x1} ${y1}`, mx: (x0 + x1) / 2, my: y0 }
+      }
+      const midX = (x0 + x1) / 2
+      const dx = Math.sign(x1 - x0)
+      const dy = Math.sign(y1 - y0)
+      const r = Math.max(2, Math.min(12, Math.abs(x1 - x0) / 2 - 2, Math.abs(y1 - y0) / 2))
+      return {
+        d: [
+          `M ${x0} ${y0}`,
+          `H ${midX - dx * r}`,
+          `Q ${midX} ${y0} ${midX} ${y0 + dy * r}`,
+          `V ${y1 - dy * r}`,
+          `Q ${midX} ${y1} ${midX + dx * r} ${y1}`,
+          `H ${x1}`
+        ].join(" "),
+        mx: midX,
+        my: (y0 + y1) / 2
+      }
+    }
+
+    const placeStep = (id, x, y) => {
+      const step = document.getElementById(id)
+      if (step) {
+        step.style.left = `${x}px`
+        step.style.top = `${y}px`
+      }
+    }
+
+    const updateFlows = () => {
+      const boardRect = board.getBoundingClientRect()
+      overlay.setAttribute("viewBox", `0 0 ${boardRect.width} ${boardRect.height}`)
+      for (const { flow, el } of paths) {
+        const a = rectOf(flow.from, boardRect)
+        const b = rectOf(flow.to, boardRect)
+
+        if (flow.kind === "v") {
+          el.setAttribute("d", `M ${a.cx} ${a.bottom + 2} L ${b.cx} ${b.top - 9}`)
+          if (flow.step) placeStep(flow.step, (a.cx + b.cx) / 2, (a.bottom + b.top) / 2)
+          continue
+        }
+
+        if (flow.straight) {
+          const sx0 = a.right + 2
+          const sx1 = b.left - 9
+          const lo = Math.max(a.top, b.top) + 12
+          const hi = Math.min(a.bottom, b.bottom) - 12
+          const sy = Math.max(lo, Math.min(hi, a.cy + flow.oy * a.hh))
+          el.setAttribute("d", `M ${sx0} ${sy} L ${sx1} ${sy}`)
+          if (flow.step) placeStep(flow.step, (sx0 + sx1) / 2, sy)
+          continue
+        }
+
+        const x0 = flow.fa === "right" ? a.right + 2 : a.left - 2
+        const y0 = a.cy + flow.ofA * a.hh
+        const x1 = flow.fb === "left" ? b.left - 9 : b.right + 9
+        const y1 = b.cy + flow.ofB * b.hh
+        const built = elbowH(x0, y0, x1, y1)
+        el.setAttribute("d", built.d)
+        if (flow.step) placeStep(flow.step, built.mx, built.my)
+      }
+    }
+
+    let flowFrame
+    const scheduleFlowUpdate = () => {
+      window.cancelAnimationFrame(flowFrame)
+      flowFrame = window.requestAnimationFrame(updateFlows)
+    }
+
+    scheduleFlowUpdate()
+    window.addEventListener("resize", scheduleFlowUpdate)
+
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(scheduleFlowUpdate).observe(board)
+    }
+  })
+</script>
+</body>
+</html>
