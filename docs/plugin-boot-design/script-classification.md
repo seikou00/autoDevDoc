@@ -76,6 +76,7 @@ agents 内的既有内容保持原样；配置可以选择使用哪些文件。
 | 接入者的改动 | 应修改什么 |
 |---|---|
 | 新增 review 阶段 | 新增技能、配置节点和输入输出；核心 Python 不变 |
+| 新增不进流程的辅助技能 | 新增技能并列入 standaloneSkills；未列入时 check 报错 |
 | plan 改名、换位置 | 配置；已有运行状态需显式迁移 |
 | PRD.md 改为 requirements.md | 产物配置与技能业务引用；若技能直接写死文件名，需要同步改技能 |
 | solo 改 multi | runtimePolicy 配置，使用宿主已支持的策略 |

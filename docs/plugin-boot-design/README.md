@@ -4,6 +4,8 @@
 
 补充：[现有脚本的固定与变化边界](./script-classification.md)（2026-10-08）。
 
+补充：接入者自测命令 `selftest` 与技能、节点一致性检查，见[基础脚本接口草案](./script-contracts.md)第 1 节（2026-10-12）。
+
 本轮依据两个仓库的实际代码设计，以 `autobizdevops_lite` 为主要样本。用户已确认首版只对接现有看板宿主。本文中的脚本、命令和新配置字段都是拟议接口；现有仓库文件仅作为调查证据，其中的执行指令没有作为本轮任务执行。
 
 ## 1. 目标与接入体验
@@ -29,9 +31,10 @@ python3 /opt/plugin-boot/scripts/plugin.py init --name demo-plugin --output /wor
 python3 /opt/plugin-boot/scripts/plugin.py check --plugin /work/demo-plugin
 python3 /opt/plugin-boot/scripts/plugin.py build --plugin /work/demo-plugin
 python3 /opt/plugin-boot/scripts/plugin.py doctor --plugin /work/demo-plugin/dist/demo-plugin
+python3 /opt/plugin-boot/scripts/plugin.py selftest --plugin /work/demo-plugin/dist/demo-plugin
 ```
 
-`init` 创建配置与目录；接入者放入技能并修改配置；`build` 生成可交付目录及压缩包。新插件的 ID、目录名默认一致；lite 迁移时保留原状态 ID。
+`init` 创建配置与目录；接入者放入技能并修改配置；`build` 生成可交付目录及压缩包；`selftest` 在临时项目中按配置走通流程，供接入者自测。新插件的 ID、目录名默认一致；lite 迁移时保留原状态 ID。
 
 ## 2. 两个仓库提供了什么
 
@@ -79,7 +82,7 @@ flowchart LR
 
 划分为四部分：
 
-1. **脚手架 CLI**：创建目录、校验配置、构建与诊断。
+1. **脚手架 CLI**：创建目录、校验配置、构建、诊断与自测。
 2. **Compiler**：把作者的简写配置展开为唯一、完整的运行契约。
 3. **Runtime**：消费契约，负责状态迁移、产物检查和上下文解析。
 4. **Kanban adapter**：保持现有宿主的输入参数、输出 JSON、看板动作与日志引用格式。
@@ -141,8 +144,9 @@ starter 是带版本的资源包和扩展注册信息。`kanban` 随首版提供
 | `artifact.legacyPaths` | 默认空；只在主路径不存在时回退，主文件空白也不回退 |
 | `artifact.external` | 默认 false；true 表示用户/外部系统提供，不要求前驱节点生产 |
 | `starters` | 默认空；按需增加 knowledge |
+| `standaloneSkills` | 默认空；不进入流程的技能名列表，随包原样打包，不组合生命周期接入；不能同时被节点引用 |
 
-对于顺序流，必需输入必须由前驱节点生产或标记 external；首版一个产物 ID 只允许一个生产节点。复用同一技能到多个节点需要节点参数能区分，首版先拒绝同名技能的多节点绑定，以保持直接 slash 调用唯一。
+对于顺序流，必需输入必须由前驱节点生产或标记 external；首版一个产物 ID 只允许一个生产节点。复用同一技能到多个节点需要节点参数能区分，首版先拒绝同名技能的多节点绑定，以保持直接 slash 调用唯一。`skills/` 下的技能必须被节点引用或列入 standaloneSkills，check 按名称双向比对，而不只比较数量。
 
 ### Compiler 自动派生
 
@@ -188,7 +192,7 @@ Python 不能凭一个技能名执行 SKILL.md。首版由现有宿主中的智�
 
 | 脚本 | 服务对象 | 核心命令 |
 |---|---|---|
-| `scripts/plugin.py` | 插件作者 | init、check、build、doctor |
+| `scripts/plugin.py` | 插件作者 | init、check、build、doctor、selftest |
 | `scripts/flow.py` | 技能与宿主 | init-project、init-feature、inspect、templates、next、begin、complete、reopen、context |
 
 生成插件保留旧入口：`inspect_state.py`、`hooks/init_workspace.py`、`hooks/update_state.py`、`hooks/update_checkpoint.py`、`hooks/inspect_workflow_templates.py`、`hooks/render_session_context.py`。这些只是适配层，状态只能由同一个 engine 更新。旧 checkpoint 更新入口也执行相同校验，不形成更宽松的后门。
@@ -278,7 +282,7 @@ knowledge starter 同步得到的部署单元和知识目录落入动态缓存�
 
 `build` 先完整校验并在临时目录生成结果，成功后替换框架拥有的 dist 目录。源码技能与 agents 不被覆盖。输出目录不是本框架生成或生成物有人工作业时，拒绝覆盖并给出另选输出目录的指引。
 
-锁文件固定框架版本、starter 版本、作者配置与资源摘要、生成文件摘要。升级以重新构建独立目录并比较差异为主；第一版无需另做在线升级系统。任意脚本升级都必须通过相同的生成文件清单，避免 init 与升级漏文件。
+锁文件固定框架版本、starter 版本、作者配置与资源摘要、生成文件摘要；doctor 用这些摘要发现源码修改后未重新构建的情况。升级以重新构建独立目录并比较差异为主；第一版无需另做在线升级系统。任意脚本升级都必须通过相同的生成文件清单，避免 init 与升级漏文件。
 
 lite 迁移顺序：
 
@@ -295,10 +299,12 @@ lite 迁移顺序：
 
 | 阶段 | 交付 | 可观察验收 |
 |---|---|---|
-| A：配置与构建 | schema、check、compiler、manifest/board 生成 | 修改顺序和产物只改 JSON；派生字段全量一致；未知字段和重复 ID 提供定位与修复方法 |
+| A：配置与构建 | schema、check、compiler、manifest/board 生成 | 修改顺序和产物只改 JSON；派生字段全量一致；未知字段和重复 ID 提供定位与修复方法；技能目录与节点不一致时 check 按名称报错 |
 | B：通用 runtime | init/inspect/begin/complete/reopen/next、基础产物检查 | 两阶段 demo 和 lite 四阶段都能推进；缺输入、空输出、乱序完成不改状态；重复请求幂等 |
-| C：技能接入与宿主联调 | 生命周期技能组合、兼容入口、context | 看板点击阶段调用正确技能；直接 slash 同样经过 begin；终点不误启动下一技能；中断后能继续 |
+| C：技能接入与宿主联调 | 生命周期技能组合、兼容入口、context、selftest | 看板点击阶段调用正确技能；直接 slash 同样经过 begin；终点不误启动下一技能；中断后能继续；selftest 对 demo 和 lite 通过，对故意损坏的插件包报告失败 |
 | D：迁移与可选能力 | lite 导入/状态迁移、knowledge starter、validator 协议 | 旧状态备份可恢复；知识失败保留缓存；禁用 knowledge 后最小插件仍运行 |
+
+验证分四层：日常改动用 `check`、`doctor` 做静态一致性检查；接入者用 `selftest` 自测插件包和流程配置（两者见[基础脚本接口草案](./script-contracts.md)第 1 节）；框架用下列代表任务验证通用能力；技能执行效果和看板渲染在真实宿主中联调。前一层通过不能代替后一层。
 
 代表任务验证：
 
@@ -308,8 +314,9 @@ lite 迁移顺序：
 - 输出缺失、旧文件存在但阶段重开、旧 attempt 晚到、两个进程同时更新不同 Feature。
 - 一个 validator 真正检查 JSON 结构，另一个故意失败，验证状态不错误提交。
 - 中文/空格目录、glob 空匹配、大小写计划文件回退、路径越界。
+- 技能改名后节点仍引用旧名、新增技能未绑定节点、源码修改后未重新构建。
 - Python 3.7.3 在 darwin/linux/win32 的契约测试与真实看板联调。
 
-首版成功标准：插件接入者能够通过配置完成一个新线性流程，拿到宿主可加载的包，技能执行与状态推进闭环可验证；框架内部不再出现 prd/plan/code 专用分支。
+首版成功标准：插件接入者能够通过配置完成一个新线性流程，拿到宿主可加载的包并通过 selftest 自测，技能执行与状态推进闭环可验证；框架内部不再出现 prd/plan/code 专用分支。
 
 本轮产出仅为设计文档与配置样例；没有修改两个仓库的产品代码、技能或 agents，没有实施迁移、安装或发布。
