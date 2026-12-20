@@ -9,11 +9,15 @@ from pathlib import Path
 import subprocess
 import sys
 
+from review_parsers import JAVA_ONLY
+
 GRAMMARS = {
     ".java": "java", ".py": "python", ".pyi": "python",
     ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript",
     ".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx",
 }
+if JAVA_ONLY:
+    GRAMMARS = {".java": "java"}
 SKIP = {".git", ".hg", ".svn", "node_modules", "vendor", ".venv", "venv", "__pycache__",
         ".metrics", ".gradle", "target", "build", "dist", "out", "coverage", ".next"}
 LIMITS = {"lines": 60, "parameters": 7, "depth": 3, "try_depth": 2, "string_length": 6, "repeats": 2}

@@ -7,13 +7,15 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import venv
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 TOOLS = ("crapper", "dryer", "mutator")
-REQUIREMENTS = HERE / "requirements.txt"
 MIN_PYTHON = (3, 10)
+
+sys.dont_write_bytecode = True
+sys.path[:0] = [str(HERE)] + [str(ROOT / "tools" / name / "src") for name in TOOLS]
+from review_parsers import JAVA_ONLY, LANGUAGES, REQUIREMENTS, parser_for
 
 
 def python_command():
@@ -50,6 +52,7 @@ def prepare(wheels=None):
         return python
     marker.unlink(missing_ok=True)
     if not python.is_file():
+        import venv
         venv.create(folder, with_pip=True, symlinks=os.name == "posix")
     install = [str(python), "-I", "-m", "pip", "install", "--disable-pip-version-check",
                "--only-binary=:all:", "--retries", "1", "-r", str(REQUIREMENTS)]
@@ -57,24 +60,29 @@ def prepare(wheels=None):
     if wheels or local.is_dir():
         install += ["--no-index", "--find-links", str(wheels or local)]
     subprocess.run(install, stdout=sys.stderr, check=True)
-    subprocess.run([str(python), "-I", "-c",
-                    "from tree_sitter_language_pack import get_parser; get_parser('java')"], check=True)
+    subprocess.run([str(python), "-I", "-B", str(HERE / "review_parsers.py")], check=True)
     marker.touch()
     return python
 
 
 def dispatch(tool, args):
-    sys.dont_write_bytecode = True
-    sys.path[:0] = [str(HERE)] + [str(ROOT / "tools" / name / "src") for name in TOOLS]
     if tool in ("setup", "doctor"):
         import importlib
-        from tree_sitter_language_pack import get_parser
+        import review_java
 
         for name in TOOLS:
             print(name, importlib.import_module(name + ".cli").__file__)
-        for grammar in ("java", "python", "typescript", "tsx", "javascript", "go", "clojure", "rust", "swift"):
-            get_parser(grammar)
-        print("Parsers ready. Python:", sys.executable)
+        for grammar in LANGUAGES:
+            parser_for(grammar)
+        print("Parsers ready:", ", ".join(LANGUAGES), "Python:", sys.executable)
+        print("Java runtime:", review_java.java() or "unavailable (Java review will have gaps)")
+        if tool == "doctor" and JAVA_ONLY:
+            return review_java.doctor(parser_for("java"))
+        for name in review_java.COMMANDS:
+            try:
+                print(name, len(review_java.libraries(name)), "bundled JARs verified")
+            except (OSError, ValueError) as error:
+                print(name, "unavailable:", error)
     elif tool == "review":
         import orchestrator
         return orchestrator.main(args)
@@ -92,6 +100,14 @@ def main():
     parser.add_argument("tool", choices=("setup", "doctor", "scan", "review") + TOOLS)
     parser.add_argument("args", nargs=argparse.REMAINDER)
     options = parser.parse_args()
+    if os.name == "nt" and JAVA_ONLY:
+        # Embedded CPython has its own _pth and preinstalled win32 extensions.
+        python = ROOT / "runtime/python.exe"
+        if not python.is_file():
+            raise SystemExit("Missing runtime/python.exe. Extract the complete Windows x86 package.")
+        if Path(sys.executable).resolve() != python:
+            return subprocess.call([str(python), "-I", "-B", "-X", "utf8", str(HERE / "run.py"), *sys.argv[1:]])
+        return dispatch(options.tool, options.args)
     if sys.version_info < MIN_PYTHON:
         return subprocess.call(python_command() + ["-I", str(HERE / "run.py"), *sys.argv[1:]])
     if options.tool == "review" and options.args[:1] != ["start"]:

@@ -1,14 +1,8 @@
 """Shared tree-sitter helpers for Java, Go, TypeScript, Rust, Python, and Swift."""
 
-from functools import lru_cache
 from pathlib import Path
 
-
-@lru_cache(maxsize=None)
-def parser_for(language: str):
-    from tree_sitter_language_pack import get_parser
-
-    return get_parser(language)
+from review_parsers import parser_for
 
 
 def parse(source: str, language: str):

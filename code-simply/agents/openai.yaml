@@ -1,4 +1,4 @@
 interface:
   display_name: "Code Simply"
   short_description: "Review and simplify code while preserving behavior"
-  default_prompt: "Use $code-simply to review my recent changes. Send each generated prompt to a separate subagent and check coverage with review finish. Report every confirmed issue and any gaps."
+  default_prompt: "Use $code-simply to review my recent changes and report confirmed issues, verification results and any gaps."

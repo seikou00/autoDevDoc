@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import signal
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +24,75 @@ class CommandResult:
     timed_out: bool
     seconds: float
     output: str
+
+
+def _executed_tests(line: str) -> int | None:
+    # Node TAP/spec, Jest, Vitest, Mocha, pytest and JUnit console summaries.
+    node = re.match(r"\s*[#ℹ]\s+pass\s+(\d+)\s*$", line)
+    if node:
+        return int(node[1])
+    if re.search(r"\bTests\s*:?\s+\d+|\b\d+ passing\b|\b\d+ passed in\b|\b\d+ tests successful", line, re.I):
+        passed = re.search(r"(\d+) (?:passed|passing|tests successful)\b", line, re.I)
+        if passed:
+            return int(passed[1])
+        if re.search(r"\b0 total\b|\b\d+ skipped\b|Tests\s*:?\s+0\b", line, re.I):
+            return 0
+    # Maven, TestNG, Gradle and unittest count skipped tests in the total.
+    total = re.search(r"Tests run:\s*(\d+)|(?:Ran|Executed) (\d+) tests?\b"
+                      r"|(\d+) tests? completed\b", line, re.I)
+    if total:
+        skipped = re.search(r"Skipped:\s*(\d+)|(\d+) skipped", line, re.I)
+        count = int(total[1] or total[2] or total[3])
+        return count - int(skipped[1] or skipped[2]) if skipped else count
+    return None
+
+
+def test_execution(output: str) -> bool | None:
+    """Return whether tests ran, keeping unrecognized output distinct from zero."""
+    output = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    counts = [n for line in output.splitlines() if (n := _executed_tests(line)) is not None]
+    if counts:
+        return any(count > 0 for count in counts)
+    if re.search(r"\bno tests? (?:to run|found|were found|ran|collected)|\b0 tests?\b|"
+                 r"\btests are skipped\b|:test NO-SOURCE\b", output, re.I):
+        return False
+    return None
+
+
+def _junit_execution(cwd: Path, started: int) -> bool | None:
+    # Quiet Maven/Gradle builds may only expose the count in fresh JUnit XML.
+    found = False
+    for path in cwd.rglob("TEST-*.xml"):
+        if not {"surefire-reports", "failsafe-reports", "test-results"}.intersection(path.parts):
+            continue
+        try:
+            if path.stat().st_mtime_ns < started or path.resolve() != path.absolute():
+                continue
+            suite = ET.parse(path)
+            found = True
+            if any(case.find("skipped") is None for case in suite.iter("testcase")):
+                return True
+        except (OSError, ET.ParseError):
+            continue
+    return False if found else None
+
+
+def run_baseline(runner, command: Command, cwd: Path) -> tuple[float, str]:
+    """Run once and retain a diagnostic for empty, failed or unverifiable baselines."""
+    started = time.time_ns()
+    result = runner.run(command, cwd, None)
+    executed = test_execution(result.output)
+    if result.code:
+        label = "BLOCKED" if result.code in (126, 127) else "FAILED"
+        tail = "\n".join(result.output.splitlines()[-20:])
+        return result.seconds, f"{label}: command exited {result.code}\n{tail}"
+    if executed is None and getattr(runner, "require_evidence", False):
+        executed = _junit_execution(cwd, started)
+        if executed is None:
+            return result.seconds, "BLOCKED: cannot confirm executed tests from output or fresh JUnit XML."
+    if executed is False:
+        return result.seconds, "ZERO_TESTS: the command ran no tests."
+    return result.seconds, ""
 
 
 def _worker_home(cwd: Path) -> Path | None:
@@ -73,8 +144,9 @@ def display_command(command: Command) -> str:
 
 
 class CommandRunner:
-    def __init__(self, verbose: bool = False):
+    def __init__(self, verbose: bool = False, require_evidence: bool = False):
         self.verbose = verbose
+        self.require_evidence = require_evidence
 
     def run(self, command: Command, cwd: Path, timeout: float | None) -> CommandResult:
         """Run `command` in `cwd`.

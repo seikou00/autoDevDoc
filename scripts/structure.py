@@ -1,11 +1,8 @@
 """Syntax-aware review signals. A match is a candidate for a human decision."""
 
-from functools import lru_cache
 import re
 
-from tree_sitter_language_pack import get_parser
-
-parser_for = lru_cache(maxsize=None)(get_parser)
+from review_parsers import parser_for
 
 FUNCTIONS = {
     "method_declaration", "constructor_declaration", "compact_constructor_declaration",

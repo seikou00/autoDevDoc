@@ -5,6 +5,7 @@ from pathlib import Path
 
 from check_review import DIMENSIONS
 from measure import digest
+import review_java
 
 
 def require(condition, message):
@@ -41,6 +42,15 @@ def text(value, field):
     return value
 
 
+def java_role(rule):
+    if rule in ("UnusedImports", "RedundantImport", "UnusedAssignment"):
+        return "maintainability"
+    if rule in ("OneStatementPerLine", "MultipleVariableDeclarations",
+                "SimplifyBooleanExpression", "SimplifyBooleanReturn"):
+        return "readability"
+    return "test_effectiveness"
+
+
 def inventory(inputs, metrics):
     units, candidates = {}, {role: {} for role in DIMENSIONS}
     methods = {f["file"]: f["methods"] for f in metrics["scan"].get("files", [])}
@@ -71,6 +81,18 @@ def inventory(inputs, metrics):
     for site in metrics["mutator"].get("sites", []):
         if site.get("outcome") != "killed":
             add("test_effectiveness", {"check": "mutation", **site})
+    # Attach independent confirmation to the existing row without removing its ID.
+    overlap = {"UnusedImports": "unused_import", "EmptyCatchBlock": "empty_handler"}
+    existing = {(row["check"], row["file"], row["line"]): row
+                for rows in candidates.values() for row in rows.values() if row["check"] in overlap.values()}
+    for tool, result in metrics.get("java", {}).items():
+        for finding in result.get("findings", []):
+            rule = finding["rule"]
+            row = existing.pop((overlap.get(rule), finding["file"], finding["line"]), None)
+            if row is not None:
+                row["confirmation"] = {"tool": tool, **finding}
+            else:
+                add(java_role(rule), {"check": tool, **finding})
     return {"units": units, "candidates": candidates}
 
 
@@ -144,12 +166,46 @@ def validate_result(index, role, receipt, result):
                         require(isinstance(quote, str) and quote.strip() and quote in lines[line-1],
                                 f"{key} quote differs from {name}:{line}")
     require(linked == findings.keys(), f"Unlinked findings {sorted(findings.keys()-linked)}")
+    if role == "test_effectiveness":
+        behavior = [result["units"][key] for key, unit in index["units"].items() if "name" in unit]
+        behavior.extend(result["candidates"].values())
+        require(not behavior or any(row["status"] != "NOT_APPLICABLE" for row in behavior),
+                "Trace behavior and regression risk even when automated tests are absent.")
     return blocked
+
+
+def decision_findings(index, results):
+    """Expose every decision and its source locations without repeating the row ledger."""
+    findings = {}
+    for role, result in results.items():
+        for ref, finding in result["findings"].items():
+            item = {k: finding[k] for k in ("example", "impact", "change", "tradeoff", "verify")}
+            item["locations"] = [
+                {"file": index["units"][loc["unit"]]["file"], "unit": loc["unit"], "line": loc["line"]}
+                for loc in finding["locations"]
+            ]
+            findings[f"{role}.{ref}"] = item
+        for key, row in result["candidates"].items():
+            for ref in row["findings"]:
+                findings[f"{role}.{ref}"].setdefault("candidates", []).append(key)
+    return findings
+
+
+def selected_evidence(results, role, *ids):
+    """Read only validated rows, including passed checks with no finding."""
+    require(role in DIMENSIONS, f"Unknown review role: {role}")
+    require(role in results, f"No accepted result for {role}.")
+    result = results[role]
+    rows = {**result["units"], **result["candidates"]}
+    missing = set(ids) - rows.keys()
+    require(not missing, f"Unknown rows for {role}: {sorted(missing)}")
+    return {key: rows[key] for key in ids} if ids else rows
 
 
 def summarize(metrics):
     report = metrics["scan"].get("summary", {})
-    return {**report, "gaps": len(metrics["gaps"]),
+    return {**report, "gaps": len(metrics["gaps"]), "java_checks": review_java.summary(metrics),
+            "verification": metrics["verification"],
             "complexity": metrics["crapper"].get("rows", []),
             "duplicates": len(metrics["dryer"].get("pairs", [])),
             "mutation_mode": metrics["mutator"]["mode"],
@@ -158,13 +214,17 @@ def summarize(metrics):
             "mutation_counts": metrics["mutator"].get("counts")}
 
 
-def decisions_template(key, results, baseline):
-    return {"review": key, "decisions": {
-        f"{role}.{ref}": {"decision": "", "reason": ""}
-        for role, result in results.items() for ref in result["findings"]},
-        "previous": {ref: {"decision": "", "reason": ""} for ref in baseline.get("decisions", {})},
-        "verification": {check: {"status": "", "evidence": ""}
-                         for check in (("tests", "build", "lint") if baseline else ())}}
+def decisions_template(key, results, baseline, verification):
+    checks = {check: {"status": "", "evidence": ""}
+              for check in (("tests", "build", "lint") if baseline else ())}
+    if baseline and verification["tests"] == "NO_TESTS":
+        checks["tests"] = {"status": "NOT_APPLICABLE",
+                           "evidence": "No test sources detected. Behavior reviewed statically only."}
+    decisions = {f"{role}.{ref}": {"decision": "", "reason": ""}
+                 for role, result in results.items() for ref in result["findings"]}
+    return {"review": key, "decisions": decisions,
+            "previous": {ref: {"decision": "", "reason": ""} for ref in baseline.get("decisions", {})},
+            "verification": checks}
 
 
 def check_decisions(expected, actual):
@@ -178,6 +238,8 @@ def check_decisions(expected, actual):
             verification = section == "verification"
             status = item["status" if verification else "decision"]
             require(status in allowed, f"Missing or invalid decision for {key}")
+            if verification and key == "tests" and expected[section][key]["status"] == "NOT_APPLICABLE":
+                require(status != "PASSED", "No tests detected. Do not mark unexecuted tests as passed.")
             text(item["evidence" if verification else "reason"], f"{key} explanation")
             if status in ("BLOCKED", "FAILED"):
                 blocked.append(f"{key} {status}: {item['evidence']}")

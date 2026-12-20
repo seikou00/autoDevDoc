@@ -3,7 +3,7 @@
 Clojure prefers Cloverage's per-line form counts, then LCOV. Java uses JaCoCo
 instruction counters. Go uses statement profiles. LCOV scores a function by
 its BRDA branch records when it has any, and by line hits otherwise.
-`percent_for` returns None when the file is absent; analysis turns that into 0%.
+`percent_for` returns None for missing measurements, including empty ranges.
 """
 
 from __future__ import annotations
@@ -198,9 +198,9 @@ def _candidates(source_path: str) -> list[str]:
     return found
 
 
-def coverage_percent(covered: int, total: int) -> float:
-    if total <= 0:
-        return 0.0
+def coverage_percent(covered: int, total: int) -> float | None:
+    if total <= 0 or not 0 <= covered <= total:
+        return None
     return 100.0 * covered / total
 
 
@@ -215,8 +215,6 @@ def percent_for_range(lines: dict[int, tuple[int, int]] | None, start: int, end:
             continue
         covered += entry[0]
         total += entry[1]
-    if total == 0:
-        return 0.0
     return coverage_percent(covered, total)
 
 
@@ -362,8 +360,6 @@ def _segments_percent(segments, start: int, end: int) -> float | None:
         total += statements
         if hits > 0:
             covered += statements
-    if total == 0:
-        return 0.0
     return coverage_percent(covered, total)
 
 
@@ -636,17 +632,15 @@ def _covered_regions(regions, start: int, end: int) -> tuple[int, int]:
     return covered, total
 
 
-def _region_percent(regions, start: int, end: int) -> float:
+def _region_percent(regions, start: int, end: int) -> float | None:
     covered, total = _covered_regions(regions, start, end)
-    if total == 0:
-        return 0.0
     return coverage_percent(covered, total)
 
 
-def _summary_percent(summaries, start: int, end: int) -> float:
+def _summary_percent(summaries, start: int, end: int) -> float | None:
     inside = [item for item in summaries if start <= item[0] <= end]
     if not inside:
-        return 0.0
+        return None
     chosen = min(inside, key=lambda item: item[0])
     return coverage_percent(chosen[1], chosen[2])
 
@@ -657,7 +651,7 @@ def _java_percent(bundle, function: Function) -> float | None:
         names.append(function.jacoco_class)
     if function.namespace not in names:
         names.append(function.namespace)
-    return _jacoco_from_index(bundle.jacoco or {}, names, function.name, function.start_line)
+    return _jacoco_from_index(bundle.jacoco or {}, names, function)
 
 
 def _go_file_percent(bundle, function: Function) -> float | None:
@@ -702,22 +696,18 @@ class JacocoMethod:
     line: int
 
     @property
-    def percent(self) -> float:
+    def percent(self) -> float | None:
         return coverage_percent(self.covered, self.missed + self.covered)
 
 
-def _jacoco_from_index(classes, class_names, method_name, line) -> float | None:
-    pool: list[JacocoMethod] = []
-    for name in class_names:
-        for method in classes.get(f"{name}#{method_name}", []):
-            pool.append(method)
-    if not pool:
-        return None
-    for method in pool:
-        if method.line == line:
-            return method.percent
-    nearest = min(pool, key=lambda method: abs(method.line - line))
-    return nearest.percent
+def _jacoco_from_index(classes, class_names, function: Function) -> float | None:
+    # JaCoCo often reports the first instruction rather than the declaration.
+    # An overloaded method outside this span cannot supply its coverage.
+    pool = [method for name in class_names for method in classes.get(f"{name}#{function.name}", [])]
+    if len(pool) == 1 and pool[0].line == 0:
+        return pool[0].percent
+    matches = [method for method in pool if function.start_line <= method.line <= function.end_line]
+    return matches[0].percent if len(matches) == 1 else None
 
 
 def _instruction_counter(method):
@@ -742,7 +732,7 @@ def _record_jacoco_method(found: dict[str, list[JacocoMethod]], class_name: str,
     if method.tag != "method":
         return
     counter = _instruction_counter(method)
-    if counter is None:
+    if counter is None or counter.get("missed") is None or counter.get("covered") is None:
         return
     key = f"{class_name}#{method.get('name', '')}"
     found.setdefault(key, []).append(
@@ -874,12 +864,16 @@ def _merge_go(root: Path) -> dict[str, list[tuple[int, int, int, int]]]:
 
 
 def _merge_jacoco(root: Path) -> dict[str, list[JacocoMethod]]:
-    paths = [root / "target" / "site" / "jacoco" / "jacoco.xml"]
-    paths.extend(root.glob("*/target/site/jacoco/jacoco.xml"))
-    paths.extend(root.glob("*/*/target/site/jacoco/jacoco.xml"))
+    paths = [path for prefix in ("", "*/", "*/*/")
+             for name in ("target/site/jacoco/jacoco.xml", "build/reports/jacoco/test/jacocoTestReport.xml")
+             for path in root.glob(prefix + name)]
     merged: dict[str, list[JacocoMethod]] = {}
     for text in _merge_texts(paths):
-        for key, methods in parse_jacoco_index(text).items():
+        try:
+            index = parse_jacoco_index(text)
+        except (ValueError, ET.ParseError):
+            continue
+        for key, methods in index.items():
             merged.setdefault(key, []).extend(methods)
     return merged
 

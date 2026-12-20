@@ -9,8 +9,11 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+import xml.etree.ElementTree as ET
 
+import review_java
 import scan
+from test_capability import discover
 
 
 def digest(data):
@@ -59,6 +62,9 @@ def snapshot(scope):
     hashes = {}
     for path in sorted(set(selected) | related):
         name = path.as_posix()
+        if scan.JAVA_ONLY and path.suffix.lower() not in scan.GRAMMARS:
+            gaps.append({"file": name, "reason": "Java-only offline package. Use the standard package for other files."})
+            continue
         try:
             if not path.is_file():
                 gaps.append({"file": name, "reason": "deleted, missing or not a regular file"})
@@ -66,17 +72,46 @@ def snapshot(scope):
             hashes[name] = digest(path.read_bytes())
         except OSError as error:
             gaps.append({"file": name, "reason": str(error)})
-    return {"files": [p.as_posix() for p in selected if p.as_posix() in hashes],
+    files = [p.as_posix() for p in selected if p.as_posix() in hashes]
+    return {"files": files, "modules": discover(files),
             "sha256": hashes, "diff": digest(patch), "excluded": excluded,
             "gaps": sorted(gaps, key=lambda g: (g["file"], g["reason"]))}, patch
 
 
-def complexity(files, root):
+def report_bundle(module):
+    from crapper.coverage import CoverageBundle, parse_jacoco_index, parse_lcov
+
+    if not module["report"]:
+        return None
+    content = Path(module["report"]).read_text(encoding="utf-8-sig")
+    if module["stack"] == "java":
+        return CoverageBundle(jacoco=parse_jacoco_index(content))
+    return CoverageBundle(lcov=parse_lcov(content))
+
+
+def complexity(modules, root):
     from crapper.analyze import analyze_files
+    from crapper.crap import sort_entries
     from crapper.discover import language_of
 
-    return {"rows": [asdict(row) for row in analyze_files(files, root, None)],
-            "unsupported": [p.relative_to(root).as_posix() for p in files if not language_of(p)]}
+    rows, unsupported, reports = [], [], []
+    for module in modules:
+        files = [root / name for name in module["files"]]
+        unsupported.extend(name for name in module["files"] if not language_of(name))
+        note = module.get("report_note")
+        try:
+            bundle = report_bundle(module)
+        except (OSError, ValueError, ET.ParseError) as exc:
+            bundle, note = None, f"Invalid coverage report: {exc}"
+        entries = analyze_files(files, root, bundle)
+        measured = sum(row.coverage is not None for row in entries)
+        if bundle and not measured:
+            note = "No matching coverage measurements"
+        reports.append({"coverage": module["report"] if measured else None,
+                        "measured_methods": measured, "report_note": note})
+        rows.extend(entries)
+    return {"rows": [asdict(row) for row in sort_entries(rows)],
+            "unsupported": unsupported, "reports": reports}
 
 
 def duplicates(files, root, inputs):
@@ -92,7 +127,7 @@ def duplicates(files, root, inputs):
             "unsupported": [p.relative_to(root).as_posix() for p in files if not language_of(p)]}
 
 
-def mutation_sites(files, root):
+def mutation_sites(files, root, tests):
     from mutator.crapper_link import ensure_crapper
     from mutator.functions import sites_in_file
     from mutator.sources import is_mutable_source
@@ -101,7 +136,7 @@ def mutation_sites(files, root):
     sites, excluded = [], []
     for path in files:
         name = path.relative_to(root).as_posix()
-        if not is_mutable_source(path, root, crapper):
+        if name in tests or not is_mutable_source(path, root, crapper):
             excluded.append(name)
             continue
         source = path.read_bytes().decode("utf-8")
@@ -115,17 +150,22 @@ def ignore_generated(folder, names):
 
 def exercise(sites, root, work, command):
     from mutator.engine import mutate_file
-    from mutator.runner import CommandRunner
+    from mutator.runner import CommandRunner, run_baseline
 
     outcomes, baselines = {}, {}
+    runner = CommandRunner(require_evidence=True)
     with TemporaryDirectory(dir=work) as tmp:
         copy = Path(tmp) / "project"
         shutil.copytree(root, copy, ignore=ignore_generated)
+        if not sites:
+            _, problem = run_baseline(runner, command, copy)
+            if problem:
+                raise ValueError(problem)
         for name in sorted({s["file"] for s in sites}):
             path = copy / name
             if not path.is_file() or path.read_bytes() != (root / name).read_bytes():
                 raise ValueError(f"Missing or changed mutation target {name}")
-            result = mutate_file(path, copy, runner=CommandRunner(verbose=False),
+            result = mutate_file(path, copy, runner=runner,
                                  covered_lines=None, ignore_coverage=True, mutate_all=True,
                                  lines=None, test_command=command, timeout_factor=10,
                                  mutation_warning=50, baselines=baselines, max_workers=1)
@@ -140,6 +180,58 @@ def exercise(sites, root, work, command):
     for site in sites:
         site["outcome"] = outcomes[site["file"], site["mutation_id"]]
     return dict(Counter(s["outcome"] for s in sites))
+
+
+def verification_plan(modules, cc):
+    plans = []
+    for index, module in enumerate(modules):
+        report = cc["reports"][index] if "reports" in cc else {"coverage": None}
+        mode = {"NO_TESTS": "STATIC", "DETECTED": "TEST", "UNKNOWN": "UNKNOWN"}[module["discovery"]]
+        plans.append({**{key: module[key] for key in ("path", "stack", "discovery", "reason")},
+                      **report, "mode": "FULL" if report["coverage"] else mode,
+                      "mutation": "SCAN_ONLY"})
+    return plans
+
+
+def verify(modules, cc, mutations, work, command, reason, gaps):
+    plans = verification_plan(modules, cc)
+    static = {name for module in modules if module["discovery"] == "NO_TESTS"
+              for name in module["files"]}
+    all_static = all(plan["mode"] == "STATIC" for plan in plans)
+    # An explicit command can identify an external suite in an otherwise test-free project.
+    if all_static and command:
+        static.clear()
+        for plan in plans:
+            plan["mode"] = "TEST"
+    sites = mutations.get("sites", [])
+    selected = [site for site in sites if site["file"] not in static]
+    mutations.update(mode="scan", reason=reason)
+    tests = "NOT_RUN"
+    if command:
+        # Never replay a project command on analyzer retry or review resume.
+        try:
+            counts = exercise(selected, Path.cwd(), work, command)
+            tests = "EXECUTED"
+            if selected:
+                mutations.update(counts=counts, mode="tested" if len(selected) == len(sites) else "mixed")
+                exercised = {site["file"] for site in selected}
+                for module, plan in zip(modules, plans):
+                    if exercised.intersection(module["files"]):
+                        plan["mutation"] = "TESTED"
+        except Exception as exc:
+            message = str(exc)
+            tests = next((state for state in ("ZERO_TESTS", "BLOCKED") if f"{state}:" in message), "FAILED")
+            gaps.append({"file": "mutator", "reason": message})
+    elif all_static:
+        tests = "NO_TESTS"
+        mutations["reason"] = reason or "No test sources detected in the selected modules"
+    elif selected and not reason:
+        gaps.append({"file": "mutator", "reason": "Supply --test-command or explain --scan-only."})
+    modes = {plan["mode"] for plan in plans}
+    return {"mode": next(iter(modes)) if len(modes) == 1 else "MIXED",
+            "modules": plans, "tests": tests,
+            "mutation": {"scan": "SCAN_ONLY", "tested": "TESTED", "mixed": "MIXED"}[mutations["mode"]],
+            "behavior": "REVIEW_WITH_TESTS" if tests == "EXECUTED" else "STATIC_REVIEW_ONLY"}
 
 
 def measure(inputs, work, limits, test_command, reason):
@@ -163,25 +255,23 @@ def measure(inputs, work, limits, test_command, reason):
     opts = Namespace(paths=files, changed=False, files_from=None, **limits)
     structure = run("scan", lambda: scan.scan(opts))
     gaps.extend(structure.get("gaps", []))
-    cc = run("crapper", lambda: complexity(files, root))
+    modules = inputs["modules"]
+    cc = run("crapper", lambda: complexity(modules, root))
     dry = run("dryer", lambda: duplicates(files, root, inputs))
     for tool, result in (("crapper", cc), ("dryer", dry)):
         gaps.extend({"file": path, "reason": f"{tool} does not support this file"}
                     for path in result.get("unsupported", []))
         gaps.extend({"file": tool, "reason": warning} for warning in result.get("warnings", []))
 
-    mutations = run("mutator", lambda: mutation_sites(files, root))
-    sites = mutations.get("sites", [])
-    mutations["mode"] = "scan"
-    mutations["reason"] = reason
-    if test_command and sites:
-        # Never replay an arbitrary project test command on retry or resume.
-        try:
-            mutations["counts"] = exercise(sites, root, work, test_command)
-            mutations["mode"] = "tested"
-        except Exception as exc:
-            gaps.append({"file": "mutator", "reason": str(exc)})
-    elif sites and not reason:
-        gaps.append({"file": "mutator", "reason": "Supply --test-command or explain --scan-only."})
-    return {"scan": structure, "crapper": cc, "dryer": dry, "mutator": mutations,
-            "gaps": gaps, "errors": errors}
+    java = {}
+    sources = [name for name in inputs["files"] if Path(name).suffix.lower() == ".java"]
+    if sources:
+        for tool in review_java.COMMANDS:
+            java[tool] = run(tool, lambda: review_java.analyze(tool, sources, work))
+            gaps.extend(java[tool].get("gaps", []))
+
+    tests = {name for module in modules for name in module["tests"]}
+    mutations = run("mutator", lambda: mutation_sites(files, root, tests))
+    verification = verify(modules, cc, mutations, work, test_command, reason, gaps)
+    return {"scan": structure, "crapper": cc, "dryer": dry, "mutator": mutations, "java": java,
+            "verification": verification, "gaps": gaps, "errors": errors}

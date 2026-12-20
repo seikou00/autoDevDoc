@@ -10,7 +10,7 @@ from mutator.functions import form_digests, form_spans, sites_in_file
 from mutator.metrics import load_history, source_key, write_results
 from mutator.model import FormResult, RunResult, Site
 from mutator.report import format_scan
-from mutator.runner import Command, CommandRunner, display_command, test_plan
+from mutator.runner import Command, CommandRunner, display_command, run_baseline, test_plan
 from mutator.workers import WorkerBuildFailure, run_mutants
 
 
@@ -206,11 +206,8 @@ def _stopped(file_key: str, command: Command, lead: str, tail: str) -> RunResult
 def _remember_baseline(baselines, cache_key, runner, command: Command, cwd: Path) -> None:
     if cache_key in baselines:
         return
-    baseline = runner.run(command, cwd, None)
-    if baseline.code != 0:
-        baselines[cache_key] = (False, baseline.seconds, _output_tail(baseline.output))
-        return
-    baselines[cache_key] = (True, baseline.seconds, "")
+    seconds, problem = run_baseline(runner, command, cwd)
+    baselines[cache_key] = (not problem, seconds, problem)
 
 
 def _baseline_failure(file_key: str, command: Command, tail: str) -> RunResult:

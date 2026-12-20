@@ -31,8 +31,8 @@ def render_edn(entries: list[Entry]) -> str:
     """EDN map `{:entries [...]}` with crap4clj's keys, in crap4clj's order.
 
     uml-viewer groups this file by `:namespace` and joins each operation on
-    `:name`. Coverage is a percentage. `nil` coverage and CRAP mean `--no-coverage`.
-    A function absent from the report is `0.0`, not `nil`.
+    `:name`. Coverage is a percentage. Missing measurements and their CRAP scores
+    are `nil`. A measured zero remains `0.0`.
     """
 
     rows = []

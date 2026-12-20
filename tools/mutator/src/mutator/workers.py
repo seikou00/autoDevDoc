@@ -24,7 +24,7 @@ from queue import Empty, Queue
 from threading import Lock
 
 from mutator.model import Site
-from mutator.runner import Command
+from mutator.runner import Command, run_baseline
 from mutator.sites import apply_site
 
 # Build output and the worker tree itself must not be shared. A link to
@@ -486,10 +486,8 @@ def _probe_worker(
 ) -> WorkerBuildFailure | None:
     """Run the tests on the unmutated overlay. ``None`` means they passed."""
 
-    result = runner.run(command, mapped_cwd(directory, root, cwd), None)
-    if result.code == 0:
-        return None
-    return WorkerBuildFailure(result.output)
+    _, problem = run_baseline(runner, command, mapped_cwd(directory, root, cwd))
+    return WorkerBuildFailure(problem) if problem else None
 
 
 def run_mutants(

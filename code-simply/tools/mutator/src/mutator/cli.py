@@ -549,7 +549,9 @@ def _finish(baseline_failed: bool, survived: bool) -> int:
 
 
 def _mutate_files(options: Options, root: Path, files: list[Path]) -> int:
-    runner = CommandRunner(verbose=options.verbose)
+    crapper = ensure_crapper()
+    require_evidence = any(crapper.discover.language_of(path) in ("java", "typescript") for path in files)
+    runner = CommandRunner(verbose=options.verbose, require_evidence=require_evidence)
     baselines: dict[tuple[tuple[str, ...], str], tuple[bool, float, str]] = {}
     forms = []
     written: list[str] = []

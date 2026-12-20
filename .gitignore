@@ -23,6 +23,8 @@ Icon
 
 # Package files
 *.jar
+!/tools/java/*/*.jar
+!/code-simply/tools/java/*/*.jar
 *.war
 *.ear
 
@@ -102,8 +104,10 @@ logs/
 *.swp
 *.swo
 *.zip
+!/code-simply/runtime/python312.zip
 __pycache__/
 *.py[cod]
+!/code-simply/runtime/**/*.pyd
 *$py.class
 */docs/
 */docs 2/

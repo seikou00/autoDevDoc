@@ -1,7 +1,6 @@
 """Run each language's coverage tool, then leave the reports for the loader.
 
-Failures are reported and do not stop analysis. A language with no coverage
-tool, or a failed run, scores its functions at 0%.
+Failures are reported and do not stop analysis. Missing measurements are N/A.
 """
 
 from __future__ import annotations
@@ -204,7 +203,7 @@ def _ensure_vitest_coverage(package: Path) -> bool:
         _restore_manifests(snapshot)
     ready = code == 0 and (package / "node_modules" / "@vitest" / "coverage-v8").is_dir()
     if not ready:
-        _warn("Vitest's coverage provider is missing. TypeScript coverage will score 0%.")
+        _warn("Vitest's coverage provider is missing. TypeScript coverage is unavailable.")
     return ready
 
 
@@ -313,7 +312,7 @@ def _rust_kind() -> str | None:
     code = run_shell(["cargo", "install", "cargo-llvm-cov", "--locked"], Path.home())
     if code == 0 and shutil.which("cargo-llvm-cov"):
         return "llvm-cov"
-    _warn("Rust coverage will score 0%.")
+    _warn("Rust coverage is unavailable.")
     return None
 
 
@@ -442,7 +441,7 @@ def _cover_clojure(root: Path) -> None:
         _warn("clj -M:cov --lcov failed; retrying without --lcov.")
         code = run_shell(["clj", "-M:cov"], root)
     if code != 0:
-        _warn(f"Clojure coverage exited {code}. Clojure coverage will score 0%.")
+        _warn(f"Clojure coverage exited {code}. Clojure coverage is unavailable.")
 
 
 def _cover_java(root: Path, files: list[Path]) -> None:
@@ -457,7 +456,7 @@ def _cover_java(root: Path, files: list[Path]) -> None:
             exec_file.unlink()
         code = run_shell(_MAVEN, module)
         if code != 0:
-            _warn(f"Java coverage exited {code} in {module}. Java coverage will score 0%.")
+            _warn(f"Java coverage exited {code} in {module}. Java coverage is unavailable.")
 
 
 def _cover_go(root: Path, files: list[Path]) -> None:
@@ -472,7 +471,7 @@ def _cover_go(root: Path, files: list[Path]) -> None:
             profile.unlink()
         code = run_shell(["go", "test", "./...", f"-coverprofile={profile}"], module)
         if code != 0:
-            _warn(f"Go coverage exited {code} in {module}. Go coverage will score 0%.")
+            _warn(f"Go coverage exited {code} in {module}. Go coverage is unavailable.")
 
 
 def _prepare_report(report: Path) -> None:
@@ -501,7 +500,7 @@ def _cover_typescript(root: Path, files: list[Path]) -> None:
         _prepare_report(report)
         code = run_shell(command, package)
         if code != 0:
-            _warn(f"TypeScript coverage exited {code} in {package}. TypeScript coverage will score 0%.")
+            _warn(f"TypeScript coverage exited {code} in {package}. TypeScript coverage is unavailable.")
 
 
 def _needs_vitest_provider(command: list[str]) -> bool:
@@ -524,11 +523,11 @@ def _record_python_lcov(
 ) -> None:
     if not data_file.exists():
         if code != 0:
-            _warn(f"Python coverage exited {code} in {package}. Python coverage will score 0%.")
+            _warn(f"Python coverage exited {code} in {package}. Python coverage is unavailable.")
         return
     lcov_code = run_shell(lcov_cmd, package)
     if lcov_code != 0:
-        _warn(f"coverage lcov exited {lcov_code} in {package}. Python coverage will score 0%.")
+        _warn(f"coverage lcov exited {lcov_code} in {package}. Python coverage is unavailable.")
     elif code != 0:
         _warn(f"Python tests exited {code} in {package}. Coverage was still recorded.")
 
@@ -538,7 +537,7 @@ def _cover_python(root: Path, files: list[Path]) -> None:
         report = _coverage_report(root, package, "python")
         py = _python_executable(package)
         if not _ensure_python_module(py, package, "coverage"):
-            _warn(f"coverage is missing in {package}. Python coverage will score 0%.")
+            _warn(f"coverage is missing in {package}. Python coverage is unavailable.")
             continue
         report.parent.mkdir(parents=True, exist_ok=True)
         data_file = report.parent / ".coverage"
@@ -818,22 +817,22 @@ def _export_swift_package(root: Path, package: Path) -> None:
     report = _swift_report(root, package)
     if profdata is None or binary is None or tool is None:
         _remove_file(report)
-        _warn(f"Swift coverage data is missing in {package}. Swift coverage will score 0%.")
+        _warn(f"Swift coverage data is missing in {package}. Swift coverage is unavailable.")
         return
     code = write_command_output(swift_export_command(tool, binary, profdata), package, report)
     if code != 0:
         _remove_file(report)
-        _warn(f"llvm-cov export exited {code} in {package}. Swift coverage will score 0%.")
+        _warn(f"llvm-cov export exited {code} in {package}. Swift coverage is unavailable.")
 
 
 def _cover_swift_package(root: Path, package: Path) -> None:
     _remove_file(_swift_report(root, package))
     if shutil.which("swift") is None:
-        _warn(f"swift is not installed. Swift coverage will score 0% in {package}.")
+        _warn(f"swift is not installed. Swift coverage is unavailable in {package}.")
         return
     code = run_shell(swift_test_command(), package)
     if code != 0:
-        _warn(f"Swift coverage exited {code} in {package}. Swift coverage will score 0%.")
+        _warn(f"Swift coverage exited {code} in {package}. Swift coverage is unavailable.")
         return
     _export_swift_package(root, package)
 
@@ -842,23 +841,23 @@ def _cover_xcode(root: Path, project: Path) -> None:
     exported = _swift_report(root, project).parent / "xccov.json"
     _remove_file(exported)
     if shutil.which("xcodebuild") is None:
-        _warn(f"xcodebuild is not installed. Swift coverage will score 0% for {project.name}.")
+        _warn(f"xcodebuild is not installed. Swift coverage is unavailable for {project.name}.")
         return
     schemes = xcode_schemes(project)
     if not schemes:
-        _warn(f"No shared Xcode scheme in {project}. Swift coverage will score 0%.")
+        _warn(f"No shared Xcode scheme in {project}. Swift coverage is unavailable.")
         return
     result = exported.parent / "Test.xcresult"
     if result.exists():
         shutil.rmtree(result)
     code = run_shell(xcode_test_command(project, schemes[0], result), project.parent)
     if code != 0:
-        _warn(f"Xcode coverage exited {code} in {project}. Swift coverage will score 0%.")
+        _warn(f"Xcode coverage exited {code} in {project}. Swift coverage is unavailable.")
         return
     code = write_command_output(xcode_export_command(result), project.parent, exported)
     if code != 0:
         _remove_file(exported)
-        _warn(f"xccov exited {code} in {project}. Swift coverage will score 0%.")
+        _warn(f"xccov exited {code} in {project}. Swift coverage is unavailable.")
 
 
 def _cover_swift(root: Path, files: list[Path]) -> None:
@@ -887,7 +886,7 @@ def _cover_rust(root: Path, files: list[Path]) -> None:
         report.unlink(missing_ok=True)
         code = run_shell(rust_coverage_command(kind, report), module)
         if code != 0:
-            _warn(f"Rust coverage exited {code} in {module}. Rust coverage will score 0%.")
+            _warn(f"Rust coverage exited {code} in {module}. Rust coverage is unavailable.")
 
 
 _COVERERS = {
@@ -913,7 +912,7 @@ def run_coverage(root: Path, files: list[Path], command: str | None) -> int:
 
     Returns the custom command's status. A non-zero status means the caller
     must not read reports already on disk. Per-language runs return 0; a
-    failed tool is reported and that language scores 0% when it wrote nothing.
+    failed tool is reported and that language has no score when it wrote nothing.
     """
 
     root = root.resolve()
