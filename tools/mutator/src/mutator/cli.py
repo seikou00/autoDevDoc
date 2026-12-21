@@ -69,17 +69,12 @@ HELP = f"""\
 Usage: mutator [options] [path-or-filter ...]
 
 Discover mutation sites in Clojure, Java, Go, TypeScript, Rust, Python, and Swift,
-run the project's tests against each one, and write `.metrics/mutate` for
-uml-viewer. Namespaces and function names are the ones crapper writes into
-`.metrics/crap.edn`.
-
-A form id is `defn/<name>` or, for a private operation, `defn-/<name>`.
-uml-viewer joins that name to the operation and joins `:namespace` to the
-class.
+run the project's tests against each one, and report mutation outcomes.
+The skill launcher runs tests on a disposable project copy. Use relative paths.
 
 Options:
   -h, --help                    Print this help and exit.
-  --root <path>                 Project root. Metrics are written here.
+  --root <path>                 Project root for source discovery.
                                 Default: the current directory.
   -s, --source-root <path>      Walk this tree instead of the project root.
                                 May be repeated.
@@ -137,8 +132,7 @@ whose text changed. Killed mutants in unchanged functions are kept.
 Selected mutants of one file run at the same time, one worker per core unless
 --max-workers says otherwise. A worker is a symlink overlay under
 target/mutation-workers with its own copy of the mutated file. The project
-tree is left unchanged. A copy left under target/mutator-backup/ by an
-interrupted older run is restored before a non-scan run.
+tree is left unchanged. The skill launcher leaves existing project backups untouched.
 
 Exit codes:
   0  every executed mutant was killed, or there was nothing to run
@@ -548,7 +542,7 @@ def _finish(baseline_failed: bool, survived: bool) -> int:
     return 0
 
 
-def _mutate_files(options: Options, root: Path, files: list[Path]) -> int:
+def _mutate_files(options: Options, root: Path, files: list[Path], *, original=None) -> int:
     crapper = ensure_crapper()
     require_evidence = any(crapper.discover.language_of(path) in ("java", "typescript") for path in files)
     runner = CommandRunner(verbose=options.verbose, require_evidence=require_evidence)
@@ -557,12 +551,15 @@ def _mutate_files(options: Options, root: Path, files: list[Path]) -> int:
     written: list[str] = []
     baseline_failed = False
     survived = False
+    coverage_root = original if original and options.use_existing_coverage else root
     for path in files:
+        source = coverage_root / path.relative_to(root)
         result = mutate_file(
             path,
             root,
             runner=runner,
-            covered_lines=_coverage_for(options, root, path),
+            history_root=original,
+            covered_lines=_coverage_for(options, coverage_root, source),
             ignore_coverage=options.no_coverage,
             mutate_all=options.mutate_all,
             lines=options.lines,
@@ -581,12 +578,13 @@ def _mutate_files(options: Options, root: Path, files: list[Path]) -> int:
             survived = True
     if forms:
         print(format_results(forms), end="")
-    for path in written:
-        print(f"Wrote {path}", file=sys.stderr)
+    if original is None:
+        for path in written:
+            print(f"Wrote {path}", file=sys.stderr)
     return _finish(baseline_failed, survived)
 
 
-def run(argv: list[str] | None = None) -> int:
+def run(argv: list[str] | None = None, *, project_copy=None) -> int:
     options = parse_args(argv)
     if options.action == "help":
         return _print_help(options)
@@ -603,14 +601,16 @@ def run(argv: list[str] | None = None) -> int:
     if not files:
         print("No source files to mutate.")
         return 0
-    if not options.scan:
-        _restore(root)
-    coverage = _prepare_coverage(options, root, files)
-    if coverage != 0:
-        return coverage
     if options.scan:
         return _scan(options, root, files)
-    return _mutate_files(options, root, files)
+    if project_copy is None:
+        _restore(root)
+        return _prepare_coverage(options, root, files) or _mutate_files(options, root, files)
+    with project_copy(root, files) as (copy, targets):
+        coverage = _prepare_coverage(options, copy, targets)
+        if coverage:
+            return coverage
+        return _mutate_files(options, copy, targets, original=root)
 
 
 def main(argv: list[str] | None = None) -> None:

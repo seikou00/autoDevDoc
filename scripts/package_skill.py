@@ -3,14 +3,14 @@
 import argparse
 from hashlib import sha256
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
+from zipfile import ZipFile, ZIP_DEFLATED
 from tempfile import NamedTemporaryFile
 import review_java
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def add_runtime(bundle, wheels):
+def add_runtime(bundle):
     # Read only the pinned original CPython files. Ignore any local site or cache files.
     for row in (ROOT / "scripts/win32-runtime.sha256").read_text(encoding="ascii").splitlines():
         expected, name = row.split()
@@ -18,30 +18,38 @@ def add_runtime(bundle, wheels):
         if sha256(data).hexdigest() != expected:
             raise ValueError(f"Changed Windows runtime file: {name}")
         bundle.writestr("code-simply/runtime/" + name, data)
+
+
+def add_parsers(bundle, wheels, destination):
+    # Ship each native extension once, ready to import without pip.
     for wheel in wheels:
-        bundle.write(wheel, "code-simply/wheels/" + wheel.name, compress_type=ZIP_STORED)
-        # The embedded interpreter imports from its own directory without pip.
         with ZipFile(wheel) as package:
             for name in package.namelist():
                 if ".." in Path(name).parts or name.startswith(("/", "\\")) or "\\" in name:
                     raise ValueError(f"Unexpected wheel path: {name}")
-                bundle.writestr("code-simply/runtime/" + name, package.read(name))
+                bundle.writestr(f"code-simply/{destination}/{name}", package.read(name))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheels", type=Path)
+    parser.add_argument("--embed-python", action="store_true", help="Include the pinned Windows x86 interpreter")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+    if args.embed_python and not args.wheels:
+        parser.error("--embed-python requires --wheels")
     default = "code-simply-offline.zip" if args.wheels else "code-simply.zip"
+    if args.embed_python:
+        default = "code-simply-offline-embedded.zip"
     output = args.output or ROOT / default
     files = [ROOT / name for name in (
-        "SKILL.md", "agents/openai.yaml", "references/examples.md", "references/tools.md",
+        "agents/openai.yaml", "references/examples.md", "references/tools.md",
         "references/diagnostics.md",
         "scripts/run.py", "scripts/requirements.txt", "scripts/review_parsers.py", "scripts/review_java.py",
+        "scripts/spotless.py", "tools/java/spotless.xml", "tools/java/cmbcodestyle.eclipse.xml",
         "scripts/scan.py", "scripts/structure.py",
         "scripts/check_review.py", "scripts/orchestrator.py", "scripts/measure.py",
-        "scripts/review_record.py", "scripts/test_capability.py", "tools/SOURCES.md", "LICENSE",
+        "scripts/review_batches.py", "scripts/review_record.py", "scripts/test_capability.py", "tools/SOURCES.md", "LICENSE",
     )]
     files.append(review_java.TOOLS / "SHA256SUMS")
     files.extend(sorted((review_java.TOOLS / "licenses").glob("*")))
@@ -72,10 +80,14 @@ def main():
         archive = Path(tmp.name)
     try:
         with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+            guide = ROOT / "code-simply" if args.wheels else ROOT
+            bundle.write(guide / "SKILL.md", "code-simply/SKILL.md")
             for path in files:
                 bundle.write(path, "code-simply/" + path.relative_to(ROOT).as_posix())
             if wheels:
-                add_runtime(bundle, wheels)
+                if args.embed_python:
+                    add_runtime(bundle)
+                add_parsers(bundle, wheels, "runtime" if args.embed_python else "vendor/win32")
         archive.replace(output)
     finally:
         archive.unlink(missing_ok=True)

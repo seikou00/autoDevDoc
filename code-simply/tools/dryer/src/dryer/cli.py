@@ -27,7 +27,7 @@ and tree shape stay; local names, field names, and literals do not — and
 compared with the other forms of the same language. The score is Jaccard
 similarity of those structural fingerprints, the same score as dry4clj.
 
-Prints a report and writes .metrics/dry.edn.
+Prints a report. Use --format edn for a machine-readable report.
 
 Languages: Clojure (.clj .cljc .cljs .cljd .bb), Java (.java), Go (.go),
 TypeScript (.ts .tsx .mts .cts), JavaScript (.js .jsx .mjs .cjs), Rust (.rs),
@@ -35,7 +35,7 @@ Python (.py), Swift (.swift).
 
 Options:
   -h, --help                    Print this help and exit.
-  --root <path>                 Project root. Metrics are written here.
+  --root <path>                 Project root for source discovery.
                                 Default: the current directory.
   -s, --source-root <path>      Walk this tree instead of the project root.
                                 May be repeated.
@@ -282,7 +282,7 @@ def select_files(options: Options) -> list[Path]:
     return sorted({path.resolve() for path in files}, key=lambda path: path.as_posix())
 
 
-def run(argv: list[str] | None = None) -> int:
+def run(argv: list[str] | None = None, *, save_metrics=True) -> int:
     options = parse_args(argv)
     if options.action == "help":
         stream = sys.stdout if options.exit_code == 0 else sys.stderr
@@ -306,12 +306,12 @@ def run(argv: list[str] | None = None) -> int:
     for warning in warnings:
         print(f"dryer: {warning}", file=sys.stderr)
     candidates = find_duplicates(entries, options.threshold)
-    metrics = write_metrics(candidates, root)
     if options.format == "edn":
         print(render_edn(candidates), end="")
     else:
         print(format_text(candidates), end="")
-    print(f"Wrote {metrics}", file=sys.stderr)
+    if save_metrics:
+        print(f"Wrote {write_metrics(candidates, root)}", file=sys.stderr)
     return 0
 
 

@@ -91,15 +91,55 @@ def dispatch(tool, args):
         return scan.main(args)
     else:
         import importlib
-        return importlib.import_module(tool + ".cli").run(args)
+        from measure import project_copy
+
+        cli = importlib.import_module(tool + ".cli")
+        if tool == "dryer":
+            return cli.run(args, save_metrics=False)
+        try:
+            return cli.run(args, project_copy=project_copy)
+        except (OSError, ValueError) as error:
+            print(f"{tool} blocked: {error}", file=sys.stderr)
+            return 2
     return 0
+
+
+def load_local_parsers():
+    """Load the matching native extensions directly, without pip or a cache."""
+    import sysconfig
+    from importlib.metadata import version
+
+    platform = sysconfig.get_platform()
+    if platform == "win32" and sys.implementation.cache_tag == "cpython-312":
+        sys.path.insert(0, str(ROOT / "vendor/win32"))
+    try:
+        if sys.version_info < MIN_PYTHON:
+            raise ValueError("Python 3.10 or later required")
+        for pin in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
+            name, expected = pin.split("==")
+            if version(name) != expected:
+                raise ValueError(f"Expected {pin}")
+        parser_for("java")
+    except (ImportError, OSError, ValueError, TypeError) as error:
+        raise SystemExit(
+            f"Java parser unavailable for {sys.implementation.cache_tag} {platform}: {error}. "
+            "Use 32-bit CPython 3.12, the embedded ZIP, or a local Python 3.10+ "
+            "with matching packages from scripts/requirements.txt."
+        ) from error
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tool", choices=("setup", "doctor", "scan", "review") + TOOLS)
+    parser.add_argument("tool", choices=("setup", "doctor", "scan", "review", "spotless") + TOOLS)
     parser.add_argument("args", nargs=argparse.REMAINDER)
     options = parser.parse_args()
+    if options.tool == "spotless":
+        import spotless
+        return spotless.main(options.args)
+    if JAVA_ONLY and (ROOT / "vendor").is_dir():
+        if options.tool != "review" or options.args[:1] == ["start"]:
+            load_local_parsers()
+        return dispatch(options.tool, options.args)
     if os.name == "nt" and JAVA_ONLY:
         # Embedded CPython has its own _pth and preinstalled win32 extensions.
         python = ROOT / "runtime/python.exe"

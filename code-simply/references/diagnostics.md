@@ -2,14 +2,20 @@
 
 ## Setup
 
-The Java-only offline package targets Windows 10 x86 with JDK 8. Extract the complete package to a short path. Set `JAVA_HOME` to the JDK directory or put its bin directory on `PATH`. The bundled CPython 3.12 x86 loads the preinstalled win32 extensions directly. It needs no pip, venv, installation, network or server.
+The Java-only offline package targets Windows 10 x86 with JDK 8. Extract each package into a fresh, short directory. Set `JAVA_HOME` to the JDK directory or put its bin directory on `PATH`.
+- `code-simply-offline.zip` uses local **32-bit CPython 3.12** and the included win32 parsers. Set `$python` to that executable if it is not the default. Other platforms require Python 3.10+ with both exact [parser versions](../scripts/requirements.txt) already installed in the selected interpreter and visible under `-I`.
+- `code-simply-offline-embedded.zip` includes CPython 3.12 x86 for machines without a compatible Python. Use this package if the local interpreter cannot load the parsers.
+
+Neither package installs dependencies, creates a virtual environment or requires network access for static analysis.
 
 ```powershell
 $skill = 'C:\skills\code-simply'
-& "$skill\runtime\python.exe" -I -B -X utf8 "$skill\scripts\run.py" doctor
+$python = Join-Path $skill 'runtime\python.exe'
+if (!(Test-Path $python)) { $python = 'python' }
+& $python -I -B -X utf8 "$skill\scripts\run.py" doctor
 ```
 
-The offline self-check parses a temporary Java file and verifies a known Checkstyle and PMD finding. Exit 0 confirms both tools ran. A missing or damaged runtime requires a fresh extraction. Keep reports outside the project.
+The offline self-check parses a temporary Java file and verifies a known Checkstyle and PMD finding. Exit 0 confirms both tools ran. Check the reported interpreter and bitness if parser loading fails. Keep reports outside the project.
 
 The standard package for mixed projects uses Python 3.10+, venv and pip. It installs `scripts/requirements-multi.txt` under `~/.cache/code-simply` or `CODE_SIMPLY_CACHE`. Use `setup --wheels DIR` for a matching local wheel directory. The POSIX examples below use `python3` for this package. Project tests need their own dependencies.
 
@@ -54,7 +60,7 @@ All thresholds are inclusive. The numeric literal check ignores 0, 1, and -1. Th
 
 ## Inspect complexity and reuse
 
-Set `file` to a source path. Set `module` to a directory that includes relevant unchanged implementations. Use a temporary copy of the current project for commands that write reports during a read-only review. Keep relative paths intact. Save each result before the next run overwrites `.metrics/`.
+Set `file` to a source path. Set `module` to a directory that includes relevant unchanged implementations. The launcher prints results without updating project `.metrics/` files. Add `--edn` to either command for EDN on stdout. Save any needed output in the external review directory.
 
 ```sh
 python3 "$skill/scripts/run.py" crapper --use-existing-coverage "$file"
@@ -75,6 +81,8 @@ In modules without tests use only the first command. Otherwise set `test_command
 python3 "$skill/scripts/run.py" mutator --scan "$file"
 python3 "$skill/scripts/run.py" mutator --use-existing-coverage --test-command "$test_command" "$file"
 ```
+
+The launcher runs coverage generation and mutation tests in disposable project copies. Existing coverage and prior mutation snapshots are read from the original project when requested. New snapshots are discarded. Use relative paths in trusted commands. Absolute paths can still reach the original project. Generated directories, local dependency trees and symlinks are excluded from the copy. Report missing dependencies as gaps.
 
 A scan runs no tests. Without valid coverage, replace `--use-existing-coverage` with `--no-coverage` to test selected sites regardless of coverage. Use `--mutate-all` to retest cached kills when only tests changed. If Windows denies symbolic link creation, the worker copies ordinary files and directories. Allow space for the copies.
 

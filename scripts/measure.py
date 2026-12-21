@@ -2,13 +2,14 @@
 
 from argparse import Namespace
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import asdict
 import hashlib
 import os
 from pathlib import Path
 import shutil
 import subprocess
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 import xml.etree.ElementTree as ET
 
 import review_java
@@ -24,20 +25,23 @@ def git(*args):
     return subprocess.check_output(["git", *args], stderr=subprocess.PIPE)
 
 
-def changes(base):
+def resolve_base(base):
+    if base is None:
+        return None
+    return git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").decode().strip()
+
+
+def changes(commit, *, with_patch=True):
     if git("rev-parse", "--show-prefix").strip():
         raise ValueError("Start the review at the Git project root.")
-    if base:
-        base = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").decode().strip()
-        diffs = [[base]]
-    else:
-        diffs = [["--cached"], []]
+    diffs = [[commit]] if commit else [["--cached"], []]
     names = set(git("ls-files", "--others", "--exclude-standard", "-z").split(b"\0"))
     patches = []
     for args in diffs:
         cmd = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", *args]
         names.update(git(*cmd, "--name-only", "-z", "--").split(b"\0"))
-        patches.append(git(*cmd, "--"))
+        if with_patch:
+            patches.append(git(*cmd, "--"))
     return sorted(os.fsdecode(name) for name in names if name), b"\n".join(patches)
 
 
@@ -49,7 +53,7 @@ def collect(paths, gaps):
 def snapshot(scope):
     paths, patch = scope["paths"], b""
     if not paths:
-        paths, patch = changes(scope["base"])
+        paths, patch = changes(resolve_base(scope["base"]))
     gaps = []
     selected = collect(paths + scope["extra"], gaps)
     related = set(collect(scope["related"], gaps))
@@ -145,7 +149,26 @@ def mutation_sites(files, root, tests):
 
 
 def ignore_generated(folder, names):
-    return [name for name in names if name in scan.SKIP or (Path(folder) / name).is_symlink()]
+    return [name for name in names
+            if name in scan.SKIP or name == ".review" or (Path(folder) / name).is_symlink()]
+
+
+@contextmanager
+def project_copy(root, files, *, work=None):
+    """Select files in the real checkout, then run writing tools on private copies."""
+    parent = Path(work or gettempdir()).resolve()
+    if parent.is_relative_to(root) or parent.is_relative_to(Path.cwd()):
+        raise ValueError("Choose a temporary directory outside the project.")
+    with TemporaryDirectory(prefix="code-simply-", dir=parent) as tmp:
+        copy = Path(tmp) / "project"
+        shutil.copytree(root, copy, ignore=ignore_generated)
+        targets = []
+        for source in files:
+            target = copy / source.resolve().relative_to(root)
+            if not target.is_file() or target.read_bytes() != source.read_bytes():
+                raise ValueError(f"Missing or changed analysis target {source}")
+            targets.append(target)
+        yield copy, targets
 
 
 def exercise(sites, root, work, command):
@@ -154,17 +177,13 @@ def exercise(sites, root, work, command):
 
     outcomes, baselines = {}, {}
     runner = CommandRunner(require_evidence=True)
-    with TemporaryDirectory(dir=work) as tmp:
-        copy = Path(tmp) / "project"
-        shutil.copytree(root, copy, ignore=ignore_generated)
+    names = sorted({site["file"] for site in sites})
+    with project_copy(root, [root / name for name in names], work=work) as (copy, targets):
         if not sites:
             _, problem = run_baseline(runner, command, copy)
             if problem:
                 raise ValueError(problem)
-        for name in sorted({s["file"] for s in sites}):
-            path = copy / name
-            if not path.is_file() or path.read_bytes() != (root / name).read_bytes():
-                raise ValueError(f"Missing or changed mutation target {name}")
+        for name, path in zip(names, targets):
             result = mutate_file(path, copy, runner=runner,
                                  covered_lines=None, ignore_coverage=True, mutate_all=True,
                                  lines=None, test_command=command, timeout_factor=10,

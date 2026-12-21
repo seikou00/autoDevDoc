@@ -676,10 +676,83 @@ class Workflow(unittest.TestCase):
         for data, expected in [("", ":coverage nil, :crap nil"),
                                ("SF:src/price.js\nDA:1,0\nend_of_record\n", ":coverage 0.0, :crap 2.0")]:
             self.fixture("coverage/lcov.info", data)
-            proc = subprocess.run([sys.executable, "-B", RUN, "crapper", "--use-existing-coverage", source],
+            proc = subprocess.run([sys.executable, "-B", RUN, "crapper", "--edn", "--use-existing-coverage", source],
                                   cwd=self.project, capture_output=True, encoding="utf-8")
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertIn(expected, (self.project / ".metrics/crap.edn").read_text(encoding="utf-8"))
+            self.assertIn(expected, proc.stdout)
+            self.assertFalse((self.project / ".metrics").exists())
+
+    def test_analysis_launcher_isolates_reports_and_cleans_up(self):
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=self.project)
+
+        def state():
+            return (git("status", "--porcelain", "-uall"),
+                    {p.relative_to(self.project): p.read_bytes() if p.is_file() else None
+                     for p in self.project.rglob("*") if ".git" not in p.parts})
+
+        temp = self.work.parent / "scratch"
+        temp.mkdir()
+        env = dict(os.environ, TMPDIR=str(temp), TEMP=str(temp), TMP=str(temp))
+
+        def analyze(*args, code=0):
+            before = state()
+            proc = subprocess.run([sys.executable, "-B", RUN, *args], cwd=self.project,
+                                  capture_output=True, encoding="utf-8", env=env)
+            self.assertEqual(proc.returncode, code, proc.stderr + proc.stdout)
+            self.assertNotIn("Wrote ", proc.stderr)
+            self.assertEqual(before, state())
+            self.assertEqual(list(temp.glob("code-simply-*")), [])
+            return proc.stdout
+
+        git("init", "-q")
+        self.file.rename(self.project / "price.py")
+        self.fixture("test_price.py", "import price, unittest\nclass T(unittest.TestCase):\n"
+                     "    def test_price(self): self.assertTrue(price.eligible(50))\n")
+        self.fixture("reports.py", "from pathlib import Path\nimport sys\n"
+                     "for name in ['.metrics', '.review']:\n"
+                     "    Path(name).mkdir(exist_ok=True)\n"
+                     "    (Path(name) / 'report.edn').write_text('temporary')\n"
+                     "print('generated reports', flush=True)\nsys.exit(int(sys.argv[1]))\n")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "base")
+        self.fixture("price.py", SOURCE + "\n")
+        self.assertIn("eligible", analyze("crapper", "--no-coverage", "--changed"))
+        self.assertTrue(analyze("dryer", "--edn", "price.py"))
+        self.assertIn("generated reports", analyze("crapper", "--coverage-command",
+                      f'"{sys.executable}" reports.py 0', "price.py"))
+        for name in [".review/report.edn", ".metrics/crap.edn", ".metrics/dry.edn",
+                     ".metrics/mutate/price.edn", "target/mutator-backup/price.py", ".gitignore"]:
+            self.fixture(name, "preserve this file")
+        for _ in range(2):
+            analyze("crapper", "--no-coverage", "price.py")
+            analyze("dryer", "price.py")
+        analyze("mutator", "--scan", "--no-coverage", "price.py")
+        analyze("mutator", "--coverage-command", f'"{sys.executable}" reports.py 7', "price.py", code=7)
+        self.assertIn("100.0%", analyze("mutator", "--no-coverage", "--test-command",
+                      f'"{sys.executable}" -B -m unittest', "price.py"))
+
+    def test_review_rejects_project_work_directory(self):
+        self.work = self.project / ".review"
+        result = self.run_cli("start", "--goal", "Inspect", "--paths", self.file, status=2)
+        self.assertIn("outside the project", result["reason"])
+        self.assertFalse(self.work.exists())
+
+    def test_interrupted_project_copy_preserves_evidence(self):
+        with patch.object(sys, "path", [str(RUN.parent), *sys.path]):
+            from measure import project_copy
+
+        self.work.mkdir()
+        evidence = self.work / "metrics.json"
+        evidence.write_bytes(b"{}")
+        with self.assertRaises(KeyboardInterrupt):
+            with project_copy(self.project, [self.file], work=self.work) as (copy, targets):
+                targets[0].write_bytes(b"temporary")
+                (copy / ".review").mkdir()
+                raise KeyboardInterrupt()
+        self.assertEqual(list(self.work.iterdir()), [evidence])
+        self.assertEqual(evidence.read_bytes(), b"{}")
+        self.assertEqual(self.file.read_text(encoding="utf-8"), SOURCE)
 
     def test_git_inputs_and_report_integrity(self):
         def git(*args):

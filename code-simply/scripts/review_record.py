@@ -116,7 +116,8 @@ def matching_keys(expected, actual, label):
     require(not missing and not extra, f"{label} missing {sorted(missing)}, unexpected {sorted(extra)}")
 
 
-def validate_result(index, role, receipt, result):
+def validate_result(index, role, receipt, result, *, partial=False):
+    """A checkpoint can refer to another batch. Merge and submit always check all links."""
     require(result["role"] == role and result["receipt"] == receipt, f"Wrong receipt for {role}")
     findings = result["findings"]
     require(isinstance(findings, dict), "findings must be an object")
@@ -129,6 +130,8 @@ def validate_result(index, role, receipt, result):
         locations = finding["locations"]
         require(isinstance(locations, list) and locations, f"Missing locations for {key}")
         for location in locations:
+            if partial and location["unit"] not in index["units"]:
+                continue
             unit, line = index["units"][location["unit"]], location["line"]
             require(type(line) is int and unit["line"] <= line <= unit["end"], f"{key} outside unit")
             require(key in result["units"][location["unit"]]["findings"],
@@ -145,11 +148,14 @@ def validate_result(index, role, receipt, result):
             text(row["evidence"], f"{key}.evidence or reason")
             refs = row["findings"]
             require(isinstance(refs, list) and bool(refs) == (status == "FINDING")
-                    and all(ref in findings for ref in refs), f"Invalid finding links at {key}")
+                    and all(isinstance(ref, str) and (partial or ref in findings) for ref in refs),
+                    f"Invalid finding links at {key}")
             if status == "BLOCKED":
                 blocked.append(f"{role} {key}: {row['evidence']}")
             if label == "units":
                 for ref in refs:
+                    if partial and ref not in findings:
+                        continue
                     require(any(loc["unit"] == key for loc in findings[ref]["locations"]),
                             f"{ref} has no location in {key}")
                 linked.update(refs)
@@ -165,6 +171,8 @@ def validate_result(index, role, receipt, result):
                         quote = row["quote"]
                         require(isinstance(quote, str) and quote.strip() and quote in lines[line-1],
                                 f"{key} quote differs from {name}:{line}")
+    if partial:
+        return blocked
     require(linked == findings.keys(), f"Unlinked findings {sorted(findings.keys()-linked)}")
     if role == "test_effectiveness":
         behavior = [result["units"][key] for key, unit in index["units"].items() if "name" in unit]

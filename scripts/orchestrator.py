@@ -9,7 +9,9 @@ import secrets
 import shlex
 import subprocess
 import sys
+import time
 
+import review_batches
 import review_java
 import scan
 from measure import digest, measure, snapshot
@@ -68,6 +70,14 @@ def seal(work, name, item):
     save_hash.write_text(fingerprint(item), encoding="ascii")
 
 
+def command_line(plan, action, role, *args):
+    command = [plan["python"], "-I", "-B", "-X", "utf8", str(SCRIPTS / "run.py"),
+               "review", action, "--work", plan["work"], role, *args]
+    if os.name == "nt":
+        return "& " + " ".join("'" + s.replace("'", "''") + "'" for s in command)
+    return shlex.join(command)
+
+
 def render_prompt(plan, role, ticket, shared):
     name = role_name(role)
     lines = [f"Review {name} only. You are the assigned subagent.",
@@ -79,14 +89,9 @@ def render_prompt(plan, role, ticket, shared):
         lines.append(f"Run evidence = {evidence['mode']}, {evidence['tests']}, "
                      f"{evidence['mutation']}, {evidence['behavior']}")
     if plan["after"]:
-        lines.append("Compare before.json with the final code. Follow extracted helpers and callers.")
+        lines.append("Check prior_findings against the final code. Consult before.json for specific earlier evidence. Follow extracted helpers and callers.")
     lines.append(shared)
-    command = [plan["python"], "-I", "-B", "-X", "utf8", str(SCRIPTS / "run.py"),
-               "review", "receive", "--work", plan["work"], role, "--ticket", ticket]
-    if os.name == "nt":
-        invocation = "& " + " ".join("'" + s.replace("'", "''") + "'" for s in command)
-    else:
-        invocation = shlex.join(command)
+    invocation = command_line(plan, "receive", role, "--batches", "--ticket", ticket)
     lines.append("Run this yourself first from the project root.\n" + invocation)
     return "\n\n".join(lines)
 
@@ -104,6 +109,7 @@ def prepare_prompts(work, plan, shared):
 
 
 def start(args, work):
+    begin = time.perf_counter()
     require(not work.exists() or (work.is_dir() and not any(work.iterdir())),
             "Choose an empty review directory.")
     scope = {"paths": args.paths, "base": args.base, "extra": args.include, "related": args.related}
@@ -149,9 +155,13 @@ def start(args, work):
                 "inputs": inputs, "metrics": fingerprint(metrics),
                 "inventory": fingerprint(index), "before": fingerprint(previous),
                 "after": bool(previous)}
+    manifest["batches"] = review_batches.prepare(work, manifest, index, metrics, previous)
     manifest["prompts"] = prepare_prompts(work, manifest, shared)
+    manifest["start_seconds"] = round(time.perf_counter() - begin, 3)
     seal(work, "manifest.json", manifest)
     emit({"work": str(work), "status": "INCOMPLETE", "units_per_role": len(index["units"]),
+          "batches": {r: len(v["parts"]) for r, v in manifest["batches"].items()},
+          "start_seconds": manifest["start_seconds"],
           "prompts": {role: str(work / "prompts" / f"{role}.md") for role in DIMENSIONS},
           "candidates": {r: len(c) for r, c in index["candidates"].items()},
           "java_checks": review_java.summary(metrics),
@@ -160,11 +170,18 @@ def start(args, work):
 
 
 class Review:
-    def __init__(self, work):
+    def __init__(self, work, *, checkpoint=False):
+        self.begin = time.perf_counter()
         self.work = work
         self.plan = protected(work, "manifest.json")
         plan = self.plan
         require(plan["root"] == str(Path.cwd()) and plan["work"] == str(work), "Wrong project or run.")
+        self.index = None
+        if not checkpoint:
+            self.load_full()
+
+    def load_full(self):
+        work, plan = self.work, self.plan
         self.metrics = read(work / "metrics.json")
         self.index = read(work / "inventory.json")
         self.previous = read(work / "before.json") if plan["after"] else {}
@@ -195,15 +212,25 @@ class Review:
                 "Stop and report any hash mismatch.\n"
                 f"File = {path}\nSHA-256 = {checksum}")
 
+    def timing(self, role, stage):
+        path = self.path(role, "timing")
+        times = read(path) if path.is_file() else {}
+        times[stage] = {"at": time.time(), "seconds": round(time.perf_counter()-self.begin, 3)}
+        save(path, times)
+
     def dispatch(self, args):
-        """Validate the assignment before exporting either delivery format."""
-        _, full = self.assignment(args.role)
-        prompt = full if args.mode == "full" else self.path_message(args.role)
-        if args.field == "prompt":
-            name = role_name(args.role)
-            emit({"description": f"Review code {name}", "prompt": prompt})
-        else:
-            emit({"task_name": f"{args.role}_{self.plan['run'][:8]}", "message": prompt})
+        roles = DIMENSIONS if args.all else [args.role]
+        tasks = {}
+        for role in roles:
+            _, full = self.assignment(role)
+            prompt = full if args.mode == "full" else self.path_message(role)
+            if args.field == "prompt":
+                tasks[role] = {"description": f"Review code {role_name(role)}", "prompt": prompt}
+            else:
+                tasks[role] = {"task_name": f"{role}_{self.plan['run'][:8]}", "message": prompt}
+        for role in roles:
+            self.timing(role, "dispatch")
+        emit(tasks if args.all else tasks[args.role])
 
     def receive(self, args):
         role = args.role
@@ -212,11 +239,51 @@ class Review:
         path = self.path(role, "template")
         if not path.exists():
             receipt = secrets.token_hex(16)
-            seal(self.work, path.name, template(self.index, role, receipt))
+            data = ({"role": role, "receipt": receipt, "batches": True}
+                    if args.batches else template(self.index, role, receipt))
+            seal(self.work, path.name, data)
+            self.timing(role, "receive")
         else:
-            protected(self.work, path.name)
+            data = protected(self.work, path.name)
+        if data.get("batches"):
+            self.next_batch(role, data["receipt"])
+            return
         emit({"role": role, "template": str(path), "output": str(self.path(role, "result")),
               "units": len(self.index["units"]), "candidates": len(self.index["candidates"][role])})
+
+    def checkpoint(self, args):
+        role = args.role
+        self.assignment(role)
+        data = protected(self.work, self.path(role, "template").name)
+        require(data.get("batches"), "Run the assigned batched receive command first.")
+        batches = review_batches.ReviewBatches(self.work, self.plan, role)
+        accepted = self.path(role, "accepted")
+        if accepted.exists():
+            self.load_full()
+            require(self.validate(role, protected(self.work, accepted.name)),
+                    f"{role} already submitted. Only blocked reviews can be corrected.")
+        record = batches.checkpoint(data["receipt"], args.number)
+        save(batches.saved(args.number), record)
+        self.next_batch(role, data["receipt"])
+
+    def next_batch(self, role, receipt):
+        batches = review_batches.ReviewBatches(self.work, self.plan, role)
+        pending = batches.pending()
+        if pending:
+            n = pending[0]
+            task = batches.next_task(receipt, n)
+            emit({"role": role, **task, "checkpoint": command_line(self.plan, "checkpoint", role, str(n))})
+            return
+        if self.index is None:
+            self.load_full()
+        result = batches.merge(receipt)
+        blocked = validate_result(self.index, role, receipt, result)
+        path = self.path(role, "result")
+        save(path, result)
+        self.timing(role, "merged")
+        emit({"role": role, "output": str(path), "units": len(result["units"]),
+              "candidates": len(result["candidates"]), "findings": len(result["findings"]),
+              "blocked": blocked})
 
     def validate(self, role, submission):
         record, expected = self.assignment(role)
@@ -241,6 +308,12 @@ class Review:
         if args.request:
             submission["request"] = read(args.request)
         blocked = self.validate(role, submission)
+        received = protected(self.work, self.path(role, "template").name)
+        if received.get("batches"):
+            batches = review_batches.ReviewBatches(self.work, self.plan, role)
+            require(not batches.pending(), "Missing checkpoints")
+            require(submission["result"] == batches.merge(received["receipt"]),
+                    "Result differs from checkpoints. Repeat the affected checkpoint.")
         for other in DIMENSIONS:
             path = self.path(other, "accepted")
             if path.exists():
@@ -251,6 +324,7 @@ class Review:
                 else:
                     require(old["agent"] != submission["agent"], f"Agent already used for {other}")
         seal(self.work, f"{role}.accepted.json", submission)
+        self.timing(role, "submit")
         emit({"accepted": role, "blocked": blocked, "findings": len(submission["result"]["findings"])})
 
     def report(self, args):
@@ -279,6 +353,18 @@ class Review:
             progress[role] = {"status": state, "units": len(result["units"]),
                               "candidates": len(result["candidates"]), "findings": len(result["findings"])}
 
+        for role, entry in progress.items():
+            path = self.path(role, "timing")
+            if path.exists():
+                entry["timing"] = read(path)
+            template_path = self.path(role, "template")
+            if not template_path.exists():
+                entry["stage"] = "DISPATCH_EXPORTED" if "dispatch" in entry.get("timing", {}) else "PENDING"
+                continue
+            received = protected(self.work, template_path.name)
+            if received.get("batches"):
+                batches = review_batches.ReviewBatches(self.work, self.plan, role)
+                batches.progress(entry, received["receipt"], getattr(args, "brief", False))
         key = fingerprint([self.plan["run"], results])
         previous = self.previous.get("lead", {})
         expected = decisions_template(key, results, previous, self.metrics["verification"])
@@ -310,6 +396,7 @@ class Review:
                    "java_checks": review_java.summary(self.metrics),
                    "gaps": gaps, "blocked": blocked, "verification": self.metrics["verification"],
                    "decisions_needed": needs_decisions and not decisions}
+        summary["start_seconds"] = self.plan.get("start_seconds")
         if state == "COMPLETE" and args.action == "finish":
             report = {**summary, "scope": self.plan["scope"], "source": self.plan["inputs"],
                       **self.index, "agents": agents, "reviews": results,
@@ -333,11 +420,14 @@ def arguments(argv):
     parser = argparse.ArgumentParser(prog="run.py review", description=__doc__)
     actions = parser.add_subparsers(required=True, dest="action")
     commands = {}
-    for action in ("start", "dispatch", "receive", "submit", "status", "finish"):
+    for action in ("start", "dispatch", "receive", "checkpoint", "submit", "status", "finish"):
         cmd = actions.add_parser(action)
         commands[action] = cmd
         cmd.add_argument("--work", type=Path, required=True, help="Review directory outside the project")
-        if action in ("dispatch", "receive", "submit"):
+        if action == "dispatch":
+            cmd.add_argument("role", nargs="?", choices=DIMENSIONS)
+            cmd.add_argument("--all", action="store_true", help="Export all four keyed host requests")
+        if action in ("receive", "checkpoint", "submit"):
             cmd.add_argument("role", choices=DIMENSIONS)
     init = commands["start"]
     init.add_argument("--goal", help="Requested review or change")
@@ -358,6 +448,8 @@ def arguments(argv):
     commands["dispatch"].add_argument("--mode", choices=("path", "full"), default="path",
                                       help="Send a path and SHA-256 (default) or the full assignment")
     commands["receive"].add_argument("--ticket", required=True)
+    commands["receive"].add_argument("--batches", action="store_true")
+    commands["checkpoint"].add_argument("number", type=int)
     commands["submit"].add_argument("--request", type=Path, help="Also verify host-recorded JSON arguments")
     commands["submit"].add_argument("--agent-id", required=True)
     commands["submit"].add_argument("--result", type=Path)
@@ -366,7 +458,10 @@ def arguments(argv):
     view.add_argument("--evidence", nargs="+", metavar=("ROLE", "ROW"),
                       help="Show accepted evidence for one role, optionally restricted to unit or candidate IDs")
     commands["finish"].add_argument("--decisions", type=Path)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.action == "dispatch" and bool(args.role) == args.all:
+        parser.error("dispatch requires one role or --all")
+    return args
 
 
 def main(argv):
@@ -377,7 +472,7 @@ def main(argv):
         if args.action == "start":
             start(args, work)
             return 0
-        review = Review(work)
+        review = Review(work, checkpoint=args.action == "checkpoint")
         if args.action in ("status", "finish"):
             return review.report(args)
         getattr(review, args.action)(args)

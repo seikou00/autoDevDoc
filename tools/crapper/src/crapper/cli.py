@@ -19,7 +19,7 @@ from crapper.discover import (
     iter_source_files,
     language_of,
 )
-from crapper.metrics import write_metrics
+from crapper.metrics import render_edn, write_metrics
 from crapper.report import format_report
 from crapper.runners import run_coverage
 
@@ -40,8 +40,7 @@ HELP = f"""\
 Usage: crapper [options] [path-or-filter ...]
 
 Detect the language of each source file and score it with the CRAP metric
-CRAP = CC² × (1 − coverage)³ + CC. Writes .metrics/crap.edn for uml-viewer
-and prints a report sorted worst first.
+CRAP = CC² × (1 − coverage)³ + CC. Prints a report sorted worst first.
 
 Languages: Clojure (.clj .cljc .cljs .bb), Java (.java), Go (.go),
 TypeScript and JavaScript (.ts .tsx .mts .cts .js .jsx .mjs .cjs),
@@ -49,12 +48,13 @@ Rust (.rs), Python (.py), Swift (.swift).
 
 Options:
   -h, --help                    Print this help and exit.
-  --root <path>                 Project root. Metrics are written here.
+  --root <path>                 Project root for source discovery.
                                 Default: the current directory.
   -s, --source-root <path>      Walk this tree instead of the project root.
                                 May be repeated.
   --changed                     Analyze added and modified source files from
                                 git status.
+  --edn                         Print the EDN report instead of the text table.
   --no-coverage                 Score complexity only. Coverage and CRAP are N/A.
   --use-existing-coverage       Read coverage already on disk. Do not rerun tests.
   --coverage-command <cmd>      Run this command instead of the per-language
@@ -80,7 +80,7 @@ Coverage, when it is produced:
   Swift        swift test --enable-code-coverage, then llvm-cov JSON;
                or xcodebuild test and xcrun xccov view --report --json
 
-uml-viewer joins .metrics/crap.edn on :namespace and :name.
+uml-viewer joins the EDN report on :namespace and :name.
   Clojure      the ns, and the defn name
   Java         package.Class, and the method name
   Go           import path, or import.path.Receiver for methods
@@ -104,6 +104,7 @@ class Options:
     coverage_command: str | None = None
     threshold: float | None = None
     changed: bool = False
+    edn: bool = False
 
 
 def _take(args: list[str], index: int, option: str) -> str:
@@ -142,6 +143,7 @@ _FLAGS = {
     "--no-coverage": "no_coverage",
     "--use-existing-coverage": "use_existing_coverage",
     "--changed": "changed",
+    "--edn": "edn",
 }
 
 
@@ -331,7 +333,7 @@ def _threshold_status(options: Options, entries) -> int:
     return 0
 
 
-def run(argv: list[str] | None = None) -> int:
+def run(argv: list[str] | None = None, *, project_copy=None) -> int:
     options = parse_args(argv)
     if options.action == "help":
         return _show_help(options)
@@ -346,10 +348,14 @@ def run(argv: list[str] | None = None) -> int:
         print("No source files to analyze.")
         return 0
 
-    entries = analyze_files(files, root, _coverage_bundle(options, root, files))
-    metrics = write_metrics(entries, root)
-    print(format_report(entries), end="", flush=True)
-    print(f"Wrote {metrics}", file=sys.stderr)
+    if project_copy and not (options.no_coverage or options.use_existing_coverage):
+        with project_copy(root, files) as (copy, targets):
+            entries = analyze_files(targets, copy, _coverage_bundle(options, copy, targets))
+    else:
+        entries = analyze_files(files, root, _coverage_bundle(options, root, files))
+    if project_copy is None:
+        print(f"Wrote {write_metrics(entries, root)}", file=sys.stderr)
+    print(render_edn(entries) if options.edn else format_report(entries), end="", flush=True)
     return _threshold_status(options, entries)
 
 

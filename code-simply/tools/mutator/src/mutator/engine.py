@@ -304,6 +304,7 @@ def mutate_file(
     max_workers: int | None = None,
     xcode_scheme: str | None = None,
     xcode_destination: str | None = None,
+    history_root: Path | None = None,
 ) -> RunResult:
     """Mutate one file and write its namespaces into `.metrics/mutate`."""
 
@@ -321,7 +322,7 @@ def mutate_file(
     found = sites_in_file(source, path, root, file_key)
     covered = _coverage_map(found, covered_lines, ignore_coverage)
     _warn_uncovered(file_key, found, covered_lines, ignore_coverage)
-    history = load_history(root, file_key)
+    history = load_history(history_root or root, file_key)
     digests = form_digests(source, path, root)
     selected = _select(found, covered, history, digests, mutate_all, lines)
     outcomes = _carry_forward(found, covered, history, digests)
