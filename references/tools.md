@@ -28,35 +28,23 @@ Checkstyle and PMD only report candidates. A review request leaves project files
 
 ### Spotless for Maven Java
 
-Run from the Git root. Match the scope of `review start`. Choose one of these checks.
+From the Git root, reuse the same scope for both commands. For review only, stop after `check`.
 
 ```powershell
-# Working changes limited to the listed task files
-$files = @('api/src/main/java/example/Shipping.java', 'api/src/test/java/example/ShippingTest.java')
-& $python -I -B -X utf8 $run spotless check @files
+$scope = @('--base', 'HEAD~2')
+& $python -I -B -X utf8 $run spotless check @scope
 
-# Last two commits on a clean checkout of the end revision
-$base = 'HEAD~2'
-& $python -I -B -X utf8 $run spotless check --base $base
-& $python -I -B -X utf8 $run review start --work $work --goal 'Review the last two commits' --base $base
-
-# Explicit targets even if unchanged since HEAD
-& $python -I -B -X utf8 $run spotless check --paths @files
+# After authorized edits
+$edited = @('api/src/main/java/example/Shipping.java')
+& $python -I -B -X utf8 $run spotless apply @scope --edit @edited
+git diff HEAD -- @edited
 ```
 
-- `--base` compares the resolved commit with the working tree, including non-ignored untracked files. Positional files after the revision narrow that selection. Without a base, positional files filter staged, unstaged and untracked changes. A bare `check` skips Maven.
-- `--paths` replaces Git discovery with files or directories. Use the same `--include` additions as the review. Keep comparison-only `--related` files out of Spotless. Only existing Maven Java files are eligible.
-- For review only, use `check`. After authorized edits, pass only task files to `apply`. It accepts no scope flags and runs apply then check on working files changed since local `HEAD` and non-ignored untracked files. Repeat the original scoped check to cover committed targets.
-
-```powershell
-& $python -I -B -X utf8 $run spotless apply @files
-git diff HEAD -- @files
-```
-
-- Spotless reads the **whole working file**. Warn about partially staged files before applying. It never updates the index. A staged edit whose working copy equals HEAD is checked in a working review and skipped by apply. Inspect untracked files separately. Never run `git add` for this step.
-- Empty selection skips Maven. Each nearest Maven module runs separately with `-N` and absolute Java regexes in `-DspotlessFiles`. Never retry without the filter. Project includes, excludes and skip flags may further restrict coverage. Report incompatible project ratchets as coverage gaps.
-- Reuse active plugins, including inherited ones. Maven resolves parents, profiles and managed versions via the Help plugin. If missing, the launcher passes a temporary sibling POM to Maven with [Spotless 2.30.0](../tools/java/spotless.xml), Eclipse 4.19.0, UTF-8 and Windows line endings. The temporary ratchet uses the resolved base or HEAD. It is omitted for explicit targets, included files and staged changes restored in the working tree. The launcher supplies [the bundled style](../tools/java/cmbcodestyle.eclipse.xml) only when needed and absent. The original POM stays untouched. Cleanup preserves files edited by another process and reports the conflict.
-- Use the root wrapper or Maven on PATH. Offline execution needs the corresponding Maven cache, including Spotless, its Eclipse dependencies and Maven Help 3.4.0 when resolving the effective model. The skill ZIP supplies the configuration. Missing dependencies, unsupported filters and unresolved parents are verification gaps. Continue the other checks and record the gap. Distinguish a formatting diff from a Maven execution error. A skipped check gives no formatting evidence.
+- Match `review start`. Use task filenames for working changes, `--base REF` for a revision, or `--paths` for explicit files or directories. Filenames after the base narrow the check. Keep `--include` additions and omit `--related`. A bare `check` skips Maven.
+- Only list authorized files in `--edit`. The launcher formats working changes since HEAD and non-ignored untracked files, then checks the review scope and formatted files. It merges compatible checks automatically. Rerun after further edits.
+- Spotless reads **whole working files**. Warn about partially staged files first. Inspect untracked files separately and never stage changes. Each module uses `-N` and absolute `-DspotlessFiles` filters. Never retry unfiltered.
+- Use the root wrapper or Maven on PATH. The launcher reuses active plugins or a temporary sibling POM with [Spotless 2.30.0](../tools/java/spotless.xml), Eclipse 4.19.0 and the [bundled style](../tools/java/cmbcodestyle.eclipse.xml). Offline runs need cached dependencies, including Maven Help 3.4.0 for effective models.
+- Counts show selected files. Report skips, project exclusions, incompatible ratchets and execution errors as coverage gaps. Distinguish format violations from tool failures and continue other checks.
 
 ### Choose test evidence
 

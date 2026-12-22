@@ -1,6 +1,6 @@
 """Use real Git repositories. Set TEST_SPOTLESS_MAVEN=1 to run the Maven integration test."""
 
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import os
 from pathlib import Path
@@ -58,6 +58,108 @@ class Spotless(unittest.TestCase):
         git("add", ".")
         git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "change")
 
+    def trace(self, *args, status=0):
+        """Capture the actual module, goal, ratchet and absolute Maven filters."""
+        calls = []
+
+        def record(pom, goal, files):
+            self.assertTrue(files.startswith("-DspotlessFiles="))
+            ratchet = ET.parse(pom).findtext(".//{*}ratchetFrom")
+            calls.append((pom.parent, goal, ratchet, files.split("=", 1)[1].split(",")))
+
+        with patch.object(spotless, "maven", record):
+            self.assertEqual(spotless.main(list(map(str, args))), status)
+        self.clean()
+        return calls
+
+    def expected(self, goal, ratchet, *paths, module=Path(".")):
+        return (module.resolve(), "spotless:" + goal, ratchet,
+                [spotless.file_pattern(p.resolve()) for p in sorted(paths)])
+
+    def test_same_scope_checks_once_and_never_writes_review_only_files(self):
+        b, unrelated = self.src / "B.java", self.src / "C.java"
+        b.touch()
+        unrelated.touch()
+        for scope in ([self.java, b], ["--base", "HEAD", self.java, b]):
+            with self.subTest(scope=scope):
+                baseline = self.trace("check", *scope)
+                self.assertEqual(len(baseline), 1)
+                self.assertEqual(self.trace("apply", *scope, "--edit", self.java, self.java),
+                                 [self.expected("apply", "HEAD", self.java), *baseline])
+
+    def test_revision_keeps_distinct_ratchets_and_write_scope(self):
+        self.commit()
+        b = self.src / "B.java"
+        b.touch()
+        self.commit()
+        self.java.write_bytes(b"class A {}\n")  # Equals the review base, differs from HEAD.
+        base = git("rev-parse", "HEAD~2").decode().strip()
+        expected = [self.expected("apply", "HEAD", self.java),
+                    self.expected("check", "HEAD", self.java),
+                    self.expected("check", base, b)]
+        self.assertEqual(self.trace("apply", "--base", "HEAD~2", self.java, b), expected)
+        self.assertEqual(self.trace("apply", "--base", "HEAD~2", "--edit", self.java), expected)
+        self.assertEqual(self.trace("apply", "--base", "HEAD~2", "--edit", b), expected[-1:])
+        self.pom.write_text(with_plugin(PLUGIN))
+        self.assertEqual(self.trace("apply", "--base", "HEAD~2", "--edit", self.java),
+                         [self.expected("apply", None, self.java), self.expected("check", None, self.java, b)])
+        self.pom.write_text(with_plugin(PLUGIN.replace("<java>", "<ratchetFrom>HEAD~2</ratchetFrom><java>")))
+        self.assertEqual(self.trace("apply", "--base", "HEAD~2", "--edit", self.java, status=2), [])
+        self.java.write_text("class A { int k; }")
+        self.assertEqual(self.trace("apply", "--base", "HEAD~2", "--edit", self.java),
+                         [self.expected("apply", "HEAD~2", self.java),
+                          self.expected("check", "HEAD~2", self.java, b)])
+
+    def test_explicit_and_included_targets_are_read_only_by_default(self):
+        self.commit()
+        b = self.src / "B.java"
+        b.touch()
+        for scope in (["--paths", self.java], ["--paths", self.src], ["--base", "HEAD", "--include", self.java]):
+            self.assertEqual(self.trace("apply", *scope, "--edit", b),
+                             [self.expected("apply", "HEAD", b), self.expected("check", None, self.java, b)])
+        self.pom.write_text(with_plugin(PLUGIN.replace("<java>", "<ratchetFrom>HEAD</ratchetFrom><java>")))
+        self.assertEqual(self.trace("apply", "--paths", self.java, "--edit", b, status=2), [])
+        self.assertEqual(self.trace("apply", "--base", "invalid-rev", "--edit", b, status=2), [])
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            spotless.main(["check", "--edit", str(b)])
+
+    def test_staged_restore_skips_writes_but_checks_the_review(self):
+        git("add", str(self.java))
+        index = git("write-tree")
+        self.java.write_bytes(b"class A {}\n")
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(self.trace("apply", self.java, "--edit", self.java),
+                             [self.expected("check", None, self.java)])
+        self.assertIn("apply=0 check=1", out.getvalue())
+        self.assertEqual(git("write-tree"), index)
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(self.trace("apply", self.java), [])
+        self.assertIn("SKIPPED", out.getvalue())
+
+    def test_review_only_module_and_new_edit_in_another_module(self):
+        child = Path("module")
+        child.mkdir()
+        (child / "pom.xml").write_text(POM)
+        new = child / "New.java"
+        new.touch()
+        self.assertCountEqual(self.trace("apply", "--paths", self.java, "--edit", new),
+                              [self.expected("check", None, self.java),
+                               self.expected("apply", "HEAD", new, module=child),
+                               self.expected("check", "HEAD", new, module=child)])
+        self.assertFalse(list(child.glob(".code-simply-*.xml")))
+        self.assertFalse((child / spotless.STYLE).exists())
+
+    def test_apply_and_final_check_failures_propagate(self):
+        for failing in ("spotless:apply", "spotless:check"):
+            def fail(pom, goal, files):
+                if goal == failing:
+                    raise subprocess.CalledProcessError(1, goal)
+
+            with patch.object(spotless, "maven", side_effect=fail) as call:
+                self.assertEqual(spotless.main(["apply", str(self.java), "--edit", str(self.java)]), 1)
+                self.assertEqual(call.call_count, 1 if failing.endswith("apply") else 2)
+            self.clean()
+
     def test_revision_scope_matches_review_and_keeps_apply_local(self):
         self.commit()
         second = self.src / "B.java"
@@ -69,10 +171,10 @@ class Spotless(unittest.TestCase):
             self.assertEqual(len(expected), 1 if base == "HEAD~1" else 2)
             with patch.object(spotless, "run_module") as run:
                 self.assertEqual(spotless.main(["check", "--base", base]), 0)
-                run.assert_called_once_with(self.pom, expected, "check", git("rev-parse", base).decode().strip())
+                run.assert_called_once_with(self.pom, spotless.Targets(expected), git("rev-parse", base).decode().strip())
         with patch.object(spotless, "run_module") as run:
             self.assertEqual(spotless.main(["check", "--base", "HEAD~2", str(self.java)]), 0)
-            self.assertEqual(run.call_args.args[1], [self.java.resolve()])
+            self.assertEqual(run.call_args.args[1], spotless.Targets([self.java.resolve()]))
             run.reset_mock()
             self.assertEqual(spotless.main(["apply", str(self.java), str(second)]), 0)
             self.assertEqual(spotless.main(["check", "--base", "HEAD"]), 0)
@@ -108,7 +210,7 @@ class Spotless(unittest.TestCase):
         for args in (["--paths", str(self.src)], ["--base", "HEAD", "--include", str(self.java)]):
             with patch.object(spotless, "run_module") as run:
                 self.assertEqual(spotless.main(["check", *args]), 0)
-                run.assert_called_once_with(self.pom, [self.java.resolve(), extra.resolve()], "check", None)
+                run.assert_called_once_with(self.pom, spotless.Targets([self.java.resolve(), extra.resolve()]), None)
         self.pom.write_text(with_plugin(PLUGIN.replace("<java>", "<ratchetFrom>HEAD</ratchetFrom><java>")))
         with patch.object(spotless, "maven") as call:
             self.assertEqual(spotless.main(["check", "--base", "HEAD~1"]), 2)
@@ -145,7 +247,7 @@ class Spotless(unittest.TestCase):
             raise KeyboardInterrupt
 
         with patch.object(spotless, "maven", interrupt), self.assertRaises(KeyboardInterrupt):
-            spotless.run_module(self.pom, [self.java], "apply")
+            spotless.run_module(self.pom, spotless.Targets(edits=[self.java]), "HEAD")
         self.assertEqual(self.pom.read_bytes(), b"concurrent")
         self.clean()
 
@@ -153,7 +255,7 @@ class Spotless(unittest.TestCase):
         def edit(*args):
             self.style.write_bytes(b"new style")
         with patch.object(spotless, "maven", edit), self.assertRaisesRegex(ValueError, "Concurrent"):
-            spotless.run_module(self.pom, [self.java], "check")
+            spotless.run_module(self.pom, spotless.Targets([self.java]), "HEAD")
         self.assertEqual(self.style.read_bytes(), b"new style")
         self.assertFalse(list(Path.cwd().glob(".code-simply-*.xml")))
 
@@ -195,14 +297,15 @@ class Spotless(unittest.TestCase):
         git("add", str(self.java))
         staged = git("write-tree")
         with redirect_stderr(io.StringIO()) as warnings:
-            self.assertEqual(spotless.modules([self.java]), {self.pom: [self.java.resolve()]})
+            self.assertEqual(spotless.modules([], [self.java], spotless.working_changes()),
+                             {self.pom: spotless.Targets(edits=[self.java.resolve()])})
             self.java.write_bytes(b"class A{int j;}\n")
-            self.assertIn(self.pom, spotless.modules([self.java]))
+            self.assertIn(self.pom, spotless.modules([], [self.java], spotless.working_changes()))
         self.assertIn("entire working file", warnings.getvalue())
         self.java.write_bytes(b"class A {}\n")
         with patch.object(spotless, "run_module") as run:
             self.assertEqual(spotless.main(["check", str(self.java)]), 0)
-            run.assert_called_once_with(self.pom, [self.java.resolve()], "check", None)
+            run.assert_called_once_with(self.pom, spotless.Targets([self.java.resolve()]), None)
         with patch.object(spotless, "maven") as call:
             self.assertEqual(spotless.main(["apply", str(self.java)]), 0)
             self.assertEqual(spotless.main(["check"]), 0)
@@ -213,7 +316,8 @@ class Spotless(unittest.TestCase):
         (child / "pom.xml").write_text(POM)
         file = child / "New.java"
         file.touch()
-        self.assertEqual(spotless.modules([file, file]), {(child / "pom.xml").resolve(): [file.resolve()]})
+        self.assertEqual(spotless.modules([], [file, file], spotless.working_changes()),
+                         {(child / "pom.xml").resolve(): spotless.Targets(edits=[file.resolve()])})
 
     def test_long_selection_has_no_empty_or_lost_patterns(self):
         files = [f"src/Long File,{i}.java" for i in range(400)]
@@ -225,6 +329,41 @@ class Spotless(unittest.TestCase):
     def test_windows_path(self):
         self.assertEqual(spotless.file_pattern(r"C:\a,b\C$.java"),
                          r"C\x{3a}\x{5c}a\x{2c}b\x{5c}C\x{24}\x{2e}java")
+
+    @unittest.skipUnless(os.environ.get("TEST_SPOTLESS_MAVEN"), "requires Maven and plugin cache")
+    def test_maven_working_scope_reports_only_selected_violations(self):
+        b, other = self.src / "B.java", self.src / "Other.java"
+        b.write_bytes(b"class B{int bad;}\n")
+        other.write_bytes(b"class Other{int bad;}\n")
+        cmd = [sys.executable, "-I", "-B", SCRIPTS / "run.py", "spotless", "apply",
+               self.java, b, "--edit", self.java]
+        run = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn(b"format violations", run.stdout)
+        self.assertIn(b"B.java", run.stdout)
+        self.assertNotIn(b"Other.java", run.stdout)
+        self.assertIn(b"    int i;", self.java.read_bytes())
+        self.assertEqual(b.read_bytes(), b"class B{int bad;}\n")
+        self.assertEqual(other.read_bytes(), b"class Other{int bad;}\n")
+        self.clean()
+
+    @unittest.skipUnless(os.environ.get("TEST_SPOTLESS_MAVEN"), "requires Maven and plugin cache")
+    def test_maven_scoped_apply_finds_committed_violation_without_editing_it(self):
+        b = self.src / "B.java"
+        b.write_bytes(b"class B{int bad;}\n")
+        self.commit()
+        self.java.write_bytes(b"class A{int j;}\n")
+        index = git("write-tree")
+        cmd = [sys.executable, "-I", "-B", SCRIPTS / "run.py", "spotless", "apply",
+               "--base", "HEAD~1", "--edit", self.java]
+        run = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn(b"format violations", run.stdout)
+        self.assertIn(b"B.java", run.stdout)
+        self.assertIn(b"    int j;", self.java.read_bytes())
+        self.assertEqual(b.read_bytes(), b"class B{int bad;}\n")
+        self.assertEqual(git("write-tree"), index)
+        self.clean()
 
     @unittest.skipUnless(os.environ.get("TEST_SPOTLESS_MAVEN"), "requires Maven and plugin cache")
     def test_maven_committed_violation(self):

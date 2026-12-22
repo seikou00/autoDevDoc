@@ -1,8 +1,9 @@
 """Run Spotless on an explicit subset of the Git working tree, one Maven module at a time."""
 
 import argparse
-from collections import defaultdict
 from contextlib import contextmanager, ExitStack
+from copy import deepcopy
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import re
@@ -30,7 +31,13 @@ def git_paths(*args):
     return {Path(os.fsdecode(name)) for name in names if name}
 
 
-def check_scope(options):
+def working_changes():
+    dirty = git_paths("diff", "HEAD", "--name-only", "--no-renames", "--diff-filter=ACMR")
+    dirty.update(git_paths("ls-files", "--others", "--exclude-standard"))
+    return dirty
+
+
+def check_scope(options, dirty):
     if not (options.files or options.paths or options.include or options.base is not None):
         return [], "HEAD"
     commit = measure.resolve_base(options.base)
@@ -48,46 +55,58 @@ def check_scope(options):
     # Explicit targets and staged changes reverted in the working tree can equal HEAD.
     if options.paths or options.include:
         return selected, None
-    if not commit:
-        dirty = git_paths("diff", "HEAD", "--name-only", "--no-renames")
-        dirty.update(git_paths("ls-files", "--others", "--exclude-standard"))
-        if any(path.suffix == ".java" and path not in dirty for path in selected):
-            return selected, None
+    if not commit and any(path.suffix == ".java" and path not in dirty for path in selected):
+        return selected, None
     return selected, commit or "HEAD"
 
 
-def modules(paths, *, working_only=True):
-    groups = defaultdict(list)
-    if not paths:
-        return groups
+@dataclass
+class Targets:
+    review: list[Path] = field(default_factory=list)
+    edits: list[Path] = field(default_factory=list)
+
+    @property
+    def files(self):
+        return sorted(set(self.review).union(self.edits))
+
+
+def modules(review, edits, dirty):
+    """Group both selections in one pass. Only explicitly listed edits can be written."""
+    groups = {}
     root = Path.cwd()
-    if subprocess.check_output(["git", "rev-parse", "--show-prefix"]).strip():
-        raise ValueError("Run Spotless from the Git project root")
+    requested = {Path(os.path.abspath(name)) for name in edits}
+    selected = {root / name for name in review}
     staged = git_paths("diff", "--cached", "--name-only")
-    if working_only:
-        dirty = git_paths("diff", "HEAD", "--name-only", "--diff-filter=ACMR")
-        dirty.update(git_paths("ls-files", "--others", "--exclude-standard"))
-    for name in sorted(set(paths)):
-        path = Path(os.path.abspath(name))
+    for path in sorted(selected | requested):
         if path.suffix != ".java":
             continue
         if not path.is_relative_to(root) or path.resolve() != path:
-            raise ValueError(f"Outside project or symlink: {name}")
+            raise ValueError(f"Outside project or symlink: {path}")
         relative = path.relative_to(root)
-        if (working_only and relative not in dirty) or not path.is_file():
-            reason = "staged change without a working diff" if relative in staged else "unchanged or missing"
-            print(f"Skip {reason}: {relative}")
+        writable = path in requested and relative in dirty
+        if not path.is_file():
+            print(f"Skip missing file: {relative}")
             continue
+        if path in requested and not writable:
+            reason = "staged change without a working diff" if relative in staged else "unchanged"
+            print(f"Skip apply ({reason}): {relative}")
+            if path not in selected:
+                continue
         if relative in staged:
             print(f"Staged: {relative}. Spotless reads the entire working file and never stages edits.",
                   file=sys.stderr)
         for folder in relative.parents:
             pom = root / folder / "pom.xml"
             if pom.is_file():
-                groups[pom].append(path)
                 break
         else:
             print("Skip non-Maven file:", relative)
+            continue
+        targets = groups.setdefault(pom, Targets())
+        if path in selected:
+            targets.review.append(path)
+        if writable:
+            targets.edits.append(path)
     return groups
 
 
@@ -176,61 +195,111 @@ def filters(files):
         yield batch
 
 
-def run_module(pom, files, action, ratchet="HEAD"):
-    if not files:
-        return
+def validate_ratchet(pom, plugin, targets, ratchet):
+    """A project ratchet applies to the entire filter, including extra edits."""
+    for setting in plugin.findall(".//{*}ratchetFrom"):
+        if not setting.text:
+            continue
+        base = measure.resolve_base(setting.text)
+        if targets.review and ratchet != "HEAD" and base != ratchet:
+            raise ValueError(f"{pom}: project ratchetFrom may exclude review targets")
+        if base != measure.resolve_base("HEAD"):
+            changed, _ = measure.changes(base, with_patch=False)
+            covered = {Path.cwd() / name for name in changed}
+            for path in targets.files:
+                if path not in covered:
+                    raise ValueError(f"{pom}: project ratchetFrom excludes {path}")
+
+
+def goals(targets, ratchet, project_plugin):
+    """Keep HEAD for writes. A check with no ratchet also covers working changes."""
+    edits, review = targets.edits, targets.review
+    if edits:
+        yield "apply", edits, "HEAD"
+    if not review:
+        yield "check", edits, "HEAD"
+    elif (not edits or project_plugin or ratchet in (None, "HEAD")
+          or ratchet == measure.resolve_base("HEAD")):
+        yield "check", targets.files, ratchet
+    else:
+        # A working edit may restore the base revision and disappear from its ratchet.
+        yield "check", edits, "HEAD"
+        yield "check", review, ratchet
+
+
+def run_module(pom, targets, ratchet):
     if pom.is_symlink():
         raise ValueError(f"Refusing symlink POM: {pom}")
     project = ET.parse(pom).getroot()
     if project.tag.split("}")[-1] != "project":
         raise ValueError(f"Invalid Maven project: {pom}")
     plugin = existing_plugin(pom, project)
-    if plugin is not None and action == "check" and ratchet != "HEAD":
-        for setting in plugin.findall(".//{*}ratchetFrom"):
-            if setting.text and (not ratchet or measure.resolve_base(setting.text) != ratchet):
-                raise ValueError(f"{pom}: project ratchetFrom may exclude review targets")
+    if plugin is not None:
+        validate_ratchet(pom, plugin, targets, ratchet)
     style = pom.with_name(STYLE)
     with ExitStack() as stack:
-        if plugin is None:
-            # A sibling POM keeps basedir and relative parent paths intact.
-            copy = pom.with_name(f".code-simply-{uuid4().hex}.xml")
-            pom = stack.enter_context(created_file(copy, temporary_model(project, ratchet)))
         needs_style = plugin is None or any(
             node.text in (str(style), style.as_posix(), STYLE, "${project.basedir}/" + STYLE)
             for node in plugin.findall(".//{*}eclipse/{*}file"))
         if needs_style and not style.exists():
             stack.enter_context(created_file(style, (TOOLS / STYLE).read_bytes()))
-        for goal in (["apply", "check"] if action == "apply" else ["check"]):
+        models = {}
+        for goal, files, base in goals(targets, ratchet, plugin is not None):
+            if plugin is None and base not in models:
+                # Each temporary ratchet needs its own unmodified project model.
+                copy = pom.with_name(f".code-simply-{uuid4().hex}.xml")
+                data = temporary_model(deepcopy(project), base)
+                models[base] = stack.enter_context(created_file(copy, data))
             for patterns in filters(files):
-                maven(pom, "spotless:" + goal, "-DspotlessFiles=" + patterns)
+                maven(models.get(base, pom), "spotless:" + goal, "-DspotlessFiles=" + patterns)
 
 
-def main(args):
-    parser = argparse.ArgumentParser(description=__doc__)
+def arguments(args):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("action", choices=("check", "apply"))
-    parser.add_argument("files", nargs="*", type=Path)
+    parser.add_argument("files", nargs="*", type=Path,
+                        help="Review filters, or working files for apply [--base REF] FILE...")
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--base", help="Check changes since this commit")
     scope.add_argument("--paths", nargs="+", type=Path, help="Check explicit files or directories")
     parser.add_argument("--include", nargs="+", type=Path, default=[], help="Add review targets")
+    parser.add_argument("--edit", nargs="+", type=Path, help="Only these working files may be formatted")
     options = parser.parse_intermixed_args(args)
-    if options.action == "apply" and (options.base is not None or options.paths or options.include):
-        parser.error("apply only accepts working-tree file names")
+    if options.action == "check" and options.edit:
+        parser.error("--edit requires apply")
+    if options.action == "apply" and options.edit is None:
+        # Only positional files grant write access in the short form.
+        options.edit, options.files = options.files, []
+        if options.paths or options.include or (options.base is not None and not options.edit):
+            parser.error("specify the working files to format with --edit")
     if options.paths and options.files:
         parser.error("use --paths without positional file filters")
+    return options
+
+
+def selection(options):
+    if not (options.files or options.edit or options.paths or options.include or options.base is not None):
+        return {}, "HEAD"
+    if subprocess.check_output(["git", "rev-parse", "--show-prefix"]).strip():
+        raise ValueError("Run Spotless from the Git project root")
+    working_scope = not (options.base or options.paths or options.include)
+    dirty = working_changes() if options.edit or working_scope else set()
+    paths, ratchet = check_scope(options, dirty)
+    return modules(paths, options.edit or [], dirty), ratchet
+
+
+def main(args):
     try:
-        if options.action == "check":
-            paths, ratchet = check_scope(options)
-            groups = modules(paths, working_only=False)
-        else:
-            ratchet = "HEAD"
-            groups = modules(options.files)
+        groups, ratchet = selection(arguments(args))
         if not groups:
             print("SKIPPED: no selected Maven Java changes")
+            return 0
         failed = False
-        for pom, files in groups.items():
+        for pom, targets in groups.items():
+            print(f"Spotless {pom.relative_to(Path.cwd())}: "
+                  f"apply={len(targets.edits)} check={len(targets.files)}", flush=True)
             try:
-                run_module(pom, files, options.action, ratchet)
+                run_module(pom, targets, ratchet)
             except subprocess.CalledProcessError as error:
                 print(f"{pom}: Maven failed ({error.returncode})", file=sys.stderr)
                 failed = True
