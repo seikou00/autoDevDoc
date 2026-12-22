@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory, gettempdir
 import xml.etree.ElementTree as ET
 
 import review_java
+import review_web
 import scan
 from test_capability import discover
 
@@ -253,7 +254,7 @@ def verify(modules, cc, mutations, work, command, reason, gaps):
             "behavior": "REVIEW_WITH_TESTS" if tests == "EXECUTED" else "STATIC_REVIEW_ONLY"}
 
 
-def measure(inputs, work, limits, test_command, reason):
+def measure(inputs, work, limits, test_command, reason, profile="core"):
     root = Path.cwd()
     files = [root / name for name in inputs["files"]]
     gaps = list(inputs["gaps"])
@@ -271,7 +272,7 @@ def measure(inputs, work, limits, test_command, reason):
                     gaps.append({"file": name, "reason": detail})
         return {}
 
-    opts = Namespace(paths=files, changed=False, files_from=None, **limits)
+    opts = Namespace(paths=files, changed=False, files_from=None, profile=profile, **limits)
     structure = run("scan", lambda: scan.scan(opts))
     gaps.extend(structure.get("gaps", []))
     modules = inputs["modules"]
@@ -279,18 +280,25 @@ def measure(inputs, work, limits, test_command, reason):
     dry = run("dryer", lambda: duplicates(files, root, inputs))
     for tool, result in (("crapper", cc), ("dryer", dry)):
         gaps.extend({"file": path, "reason": f"{tool} does not support this file"}
-                    for path in result.get("unsupported", []))
+                    for path in result.get("unsupported", []) if Path(path).suffix.lower() != ".vue")
         gaps.extend({"file": tool, "reason": warning} for warning in result.get("warnings", []))
 
     java = {}
     sources = [name for name in inputs["files"] if Path(name).suffix.lower() == ".java"]
     if sources:
         for tool in review_java.COMMANDS:
-            java[tool] = run(tool, lambda: review_java.analyze(tool, sources, work))
+            java[tool] = run(tool, lambda: review_java.analyze(tool, sources, work, profile))
             gaps.extend(java[tool].get("gaps", []))
 
+    web = None
+    frontend = [name for name in inputs["files"] if Path(name).suffix.lower() in review_web.EXTENSIONS]
+    if profile == "core" and frontend:
+        web = run("eslint", lambda: review_web.analyze(frontend))
+        gaps.extend(web.get("gaps", []))
+        if web and any(Path(name).suffix.lower() == ".vue" for name in frontend):
+            web["vue_limits"] = "Script metrics only. No Vue coverage, duplicate pairs or mutations."
     tests = {name for module in modules for name in module["tests"]}
     mutations = run("mutator", lambda: mutation_sites(files, root, tests))
     verification = verify(modules, cc, mutations, work, test_command, reason, gaps)
-    return {"scan": structure, "crapper": cc, "dryer": dry, "mutator": mutations, "java": java,
+    return {"scan": structure, "crapper": cc, "dryer": dry, "mutator": mutations, "java": java, "web": web,
             "verification": verification, "gaps": gaps, "errors": errors}

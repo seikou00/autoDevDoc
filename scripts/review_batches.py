@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import time
 
+import review_web
 from measure import digest
 from review_record import (DIMENSIONS, fingerprint, read, require, source_lines,
                            validate_result)
@@ -26,6 +27,8 @@ def context(role, plan, metrics, previous):
             "errors": metrics["errors"], "verification": {k: v for k, v in verification.items()
                                                           if k != "modules"}}
     if role == "test_effectiveness":
+        if metrics.get("web") is not None:
+            view["web_checks"] = review_web.summary(metrics)
         view["verification"] = verification
         view["modules"] = [{k: v for k, v in module.items() if k != "evidence"}
                            for module in plan["inputs"]["modules"]]
@@ -98,6 +101,10 @@ def measurements(units, role, metrics):
         name = row.get("path") or row["file"]
         matches = methods[name, row["name"]]
         owner = matches[0] if len(matches) == 1 else files[name]
+        # Core methods already carry a structural CC. Keep the raw coverage tool
+        # entry in metrics.json, and only send it when it adds coverage evidence.
+        if "cyclomatic" in units[owner] and "crap" in row and row.get("coverage") is None:
+            continue
         info[owner].append(row)
     return info
 
@@ -110,7 +117,9 @@ def packets(index, role, metrics, limit=UNIT_LIMIT):
 
     def events():
         for key, unit in units.items():
-            if role != "complexity":
+            if role != "complexity" and "cyclomatic" in unit:
+                unit = {k: unit[k] for k in ("file", "name", "line", "column", "end")}
+            elif role != "complexity":
                 unit = {k: v for k, v in unit.items() if not k.endswith("_path")}
             if key in info:
                 unit = dict(unit, measurements=info[key])
@@ -129,7 +138,7 @@ def packets(index, role, metrics, limit=UNIT_LIMIT):
             packet = {"units": {}, "candidates": {}, "individual": []}
         packet[kind][key] = row
         if kind == "units" and (role == "test_effectiveness" or attached[key] or
-                                "name" not in row or row.get("try_depth") or row.get("depth", 0) >= 3):
+                                "name" not in row or units[key].get("try_depth") or units[key].get("depth", 0) >= 3):
             packet["individual"].append(key)
         size += cost
     if packet:

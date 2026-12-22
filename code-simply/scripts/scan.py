@@ -9,11 +9,12 @@ from pathlib import Path
 import subprocess
 import sys
 
+import core_metrics
 from review_parsers import JAVA_ONLY
 
 GRAMMARS = {
     ".java": "java", ".py": "python", ".pyi": "python",
-    ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript",
+    ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript", ".vue": "vue",
     ".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx",
 }
 if JAVA_ONLY:
@@ -21,6 +22,25 @@ if JAVA_ONLY:
 SKIP = {".git", ".hg", ".svn", "node_modules", "vendor", ".venv", "venv", "__pycache__",
         ".metrics", ".gradle", "target", "build", "dist", "out", "coverage", ".next"}
 LIMITS = {"lines": 60, "parameters": 7, "depth": 3, "try_depth": 2, "string_length": 6, "repeats": 2}
+
+
+ALL_LIMITS = LIMITS | core_metrics.LIMITS
+
+
+def limit_options(parser, default_profile=None):
+    parser.add_argument("--profile", choices=("core", "legacy"), default=default_profile)
+    for key in ALL_LIMITS:
+        parser.add_argument("--" + key.replace("_", "-"), type=positive)
+
+
+def thresholds(opts):
+    defaults = ALL_LIMITS if opts.profile == "core" else LIMITS
+    values = {key: getattr(opts, key, None) or default for key, default in defaults.items()}
+    if opts.profile == "core":
+        for old, new in (("lines", "effective_lines"), ("parameters", "max_parameters")):
+            if getattr(opts, old, None) and not getattr(opts, new, None):
+                values[new] = values[old]
+    return values
 
 
 def positive(value):
@@ -36,9 +56,7 @@ def arguments(args):
     parser.add_argument("--changed", action="store_true", help="Include staged, unstaged and untracked files")
     parser.add_argument("--files-from", type=Path, help="UTF-8 list of project-relative paths, one per line")
     parser.add_argument("--output", type=Path, help="Write the report here instead of stdout")
-    for key, default in LIMITS.items():
-        parser.add_argument("--" + key.replace("_", "-"), type=positive, default=default,
-                            help=f"Inclusive threshold (default {default})")
+    limit_options(parser, "legacy")
     opts = parser.parse_args(args)
     if not (opts.paths or opts.files_from or opts.changed):
         parser.error("supply paths, --changed or --files-from (use . for the whole project)")
@@ -94,8 +112,8 @@ def collect(opts, gaps):
 def scan(opts):
     from structure import analyze
 
-    limits = {key: getattr(opts, key) for key in LIMITS}
-    report = {"thresholds": limits, "files": [], "findings": [], "gaps": []}
+    limits = thresholds(opts)
+    report = {"profile": opts.profile, "thresholds": limits, "files": [], "findings": [], "gaps": []}
     gaps = report["gaps"]
     strings = defaultdict(list)
     for path in collect(opts, gaps):
@@ -110,7 +128,11 @@ def scan(opts):
         try:
             raw = path.read_bytes()
             source = raw.decode("utf-8-sig")
-            record, findings, literals = analyze(name, source, language, limits)
+            use_core = language == "vue" or (opts.profile == "core" and language in ("java", "javascript"))
+            if use_core:
+                record, findings, literals = core_metrics.analyze(name, source, language, core_metrics.LIMITS | limits)
+            else:
+                record, findings, literals = analyze(name, source, language, limits)
             record["sha256"] = hashlib.sha256(raw).hexdigest()
         except (OSError, UnicodeError, LookupError, ValueError, ImportError) as error:
             gaps.append({"file": name, "reason": str(error)})

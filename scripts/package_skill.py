@@ -45,9 +45,9 @@ def main():
     files = [ROOT / name for name in (
         "agents/openai.yaml", "references/examples.md", "references/tools.md",
         "references/diagnostics.md",
-        "scripts/run.py", "scripts/requirements.txt", "scripts/review_parsers.py", "scripts/review_java.py",
+        "scripts/run.py", "scripts/requirements.txt", "scripts/review_parsers.py", "scripts/review_java.py", "scripts/review_web.py",
         "scripts/spotless.py", "tools/java/spotless.xml", "tools/java/cmbcodestyle.eclipse.xml",
-        "scripts/scan.py", "scripts/structure.py",
+        "scripts/scan.py", "scripts/structure.py", "scripts/core_metrics.py",
         "scripts/check_review.py", "scripts/orchestrator.py", "scripts/measure.py",
         "scripts/review_batches.py", "scripts/review_record.py", "scripts/test_capability.py", "tools/SOURCES.md", "LICENSE",
     )]
@@ -56,7 +56,8 @@ def main():
     for tool in review_java.COMMANDS:
         files.append(review_java.TOOLS / (tool + ".xml"))
         files.extend(review_java.libraries(tool))
-    for role in ("common", "complexity", "maintainability", "readability", "test_effectiveness"):
+    for role in ("common", "complexity", "maintainability", "readability", "test_effectiveness",
+                 "java", "spring", "web"):
         files.append(ROOT / "references" / "prompts" / (role + ".md"))
     for name in ("crapper", "dryer", "mutator"):
         folder = ROOT / "tools" / name
@@ -75,7 +76,7 @@ def main():
                 parser.error(f"Missing Windows x86 wheel for {pin}: {wheel}")
             wheels.append(wheel)
     else:
-        files.append(ROOT / "scripts/requirements-multi.txt")
+        files.extend([ROOT / "scripts/requirements-multi.txt", ROOT / "scripts/review_web.cjs"])
     with NamedTemporaryFile(delete=False, dir=output.parent) as tmp:
         archive = Path(tmp.name)
     try:

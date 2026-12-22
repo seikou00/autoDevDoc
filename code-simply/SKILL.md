@@ -49,6 +49,8 @@ Make the business rule easier to follow from entry to outcome. Leave clear code 
 
 ## Delivery
 
+Use the core review profile by default. Verify each candidate against the changed behavior and project conventions. Merge evidence for the same fix across tools and roles. Classify findings as Error, Warning or Review. Omit removed rules and formatting preferences. Check web_checks for skipped plugins and report any missing coverage.
+
 Report Spotless scope, skips, failures and cleanup separately from project lint. State the scope, file and method counts, gaps and their effect. Give one table row each for complexity, maintainability, readability, and behavior preservation and regression risk. Include evidence or limitations. After edits, compare results and flag incomparable measurements.
 
 List all confirmed findings by impact with file and line, consequence, recommended fix and verification. Separate existing issues from regressions. Mark fixes and remaining work, or say when there are no findings. Explain important tradeoffs and reuse. Distinguish executed checks from proposed manual cases by module. Leave unavailable scores unreported or mark them N/A.

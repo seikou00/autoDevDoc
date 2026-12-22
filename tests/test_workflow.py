@@ -385,7 +385,7 @@ class Workflow(unittest.TestCase):
         path = "会员, API/DiscountService.java"
         source = self.fixture(path, DISCOUNT)
         self.fixture("会员, API/Related.java", "class Related { int f() { return 0; } }")
-        run = self.run_cli("start", "--goal", "Review discount", "--paths", source)
+        run = self.run_cli("start", "--profile", "legacy", "--goal", "Review discount", "--paths", source)
         self.assertEqual(run["gaps"], [])
         self.assertEqual(run["verification"]["tests"], "NO_TESTS")
         checks = run["java_checks"]
@@ -414,7 +414,7 @@ class Workflow(unittest.TestCase):
     def test_java_clean_after_and_no_synthetic_scores(self):
         self.fixture("pom.xml", "<project/>")
         source = self.fixture("DiscountService.java", DISCOUNT)
-        self.run_cli("start", "--goal", "Review discount", "--paths", source)
+        self.run_cli("start", "--profile", "legacy", "--goal", "Review discount", "--paths", source)
         self.complete()
         self.assertEqual(self.run_cli("finish")["status"], "COMPLETE")
         before = self.work
@@ -439,7 +439,7 @@ class Workflow(unittest.TestCase):
         self.fixture("pom.xml", "<project/>")
         good = self.fixture("DiscountService.java", DISCOUNT.replace("0.1);", "0.1); // NOPMD"))
         bad = self.fixture("Broken.java", "class Broken { void fail( { }")
-        run = self.run_cli("start", "--goal", "Check both files", "--paths", good, bad)
+        run = self.run_cli("start", "--profile", "legacy", "--goal", "Check both files", "--paths", good, bad)
         metrics = load(self.work / "metrics.json")["java"]
         for tool in ("pmd", "checkstyle"):
             self.assertEqual(run["java_checks"][tool]["status"], "PARTIAL")
@@ -804,7 +804,7 @@ class Workflow(unittest.TestCase):
 """
         js.write_text(script, encoding="utf-8")
         related.write_text(script, encoding="utf-8")
-        report = self.run_cli("start", "--goal", "Check duplicates", "--paths", js,
+        report = self.run_cli("start", "--profile", "legacy", "--goal", "Check duplicates", "--paths", js,
                               "--scan-only", "Only a label changed")
         self.assertEqual(report["gaps"], [])
         index = load(self.work / "inventory.json")

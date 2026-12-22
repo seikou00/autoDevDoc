@@ -26,7 +26,7 @@ class PmdRules(unittest.TestCase):
             suppressed.write_text("class Suppressed { boolean test(String s) {\n"
                                   "    return s.equals(null); // NOPMD\n} }", encoding="utf-8")
             files = [str(fixture), str(clean), str(suppressed)]
-            report = review_java.analyze("pmd", files, folder)
+            report = review_java.analyze("pmd", files, folder, profile="legacy")
         self.assertEqual(report["gaps"], [])
         findings = report["findings"]
         self.assertEqual({row["rule"] for row in findings if row["file"] == str(fixture)}, expected)

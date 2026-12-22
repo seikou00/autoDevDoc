@@ -1,6 +1,8 @@
 # code-simply 的 Java 单机离线审查
 
-[离线包](../../code-simply-offline.zip)内置 [Checkstyle 的 9 条规则](../../tools/java/checkstyle.xml)和 [PMD 的 23 条规则](../../tools/java/pmd.xml)。两套规则随 `review start` 和 `review start --after` 自动运行。离线包只分析 Java。目标环境为 Windows 10 x86（32 位）和 JDK 1.8。包内带有 32 位 CPython 3.12.10 和对应的 Java 解析器，无需另装 Python、pip 或编译工具。
+本文复现旧版规则的离线实验。当前默认模式与旧版的覆盖差异见[核心规则评估](./code-simply-rule-review/README.md)。
+
+[离线包](../../code-simply-offline.zip)的 `legacy` 模式启用 [Checkstyle 的 9 条规则](../../tools/java/checkstyle.xml)和 [PMD 的 23 条规则](../../tools/java/pmd.xml)。两套规则随 `review start` 和 `review start --after` 自动运行。离线包只分析 Java。目标环境为 Windows 10 x86（32 位）和 JDK 1.8。包内带有 32 位 CPython 3.12.10 和对应的 Java 解析器，无需另装 Python、pip 或编译工具。
 
 ## 检查结果与修改边界
 
@@ -75,7 +77,7 @@ $python = Join-Path $skill 'runtime\python.exe'
 $run = Join-Path $skill 'scripts\run.py'
 $work = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 & $python -I -B -X utf8 $run doctor
-& $python -I -B -X utf8 $run review start --work $work --goal '检查会员折扣' --paths DiscountService.java
+& $python -I -B -X utf8 $run review start --profile legacy --work $work --goal '检查会员折扣' --paths DiscountService.java
 (Get-Content -Raw -Encoding UTF8 "$work\metrics.json" | ConvertFrom-Json).java | ConvertTo-Json -Depth 8
 ```
 

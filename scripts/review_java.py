@@ -13,6 +13,14 @@ from review_parsers import JAVA_ONLY
 
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools/java"
+CORE_PMD = ",".join("category/java/" + rule for rule in (
+    "errorprone.xml/UseEqualsToCompareStrings",
+    "bestpractices.xml/PreserveStackTrace",
+    "design.xml/AvoidRethrowingException",
+    "bestpractices.xml/AvoidPrintStackTrace",
+    "bestpractices.xml/SystemPrintln",
+))
+LEGACY_CHECKSTYLE = ["-Dsimply.core=ignore", "-Dsimply.legacy=warning", "-Dsimply.catch=.*"]
 COMMANDS = {
     "checkstyle": ["com.puppycrawl.tools.checkstyle.Main", "-c", "checkstyle.xml", "-f", "xml", "src"],
     "pmd": ["net.sourceforge.pmd.cli.PmdCli", "check", "--no-cache", "--no-progress",
@@ -86,15 +94,22 @@ def pmd(output, paths, folder):
     return report["pmdVersion"], findings, gaps
 
 
-def analyze(tool, files, work):
+def analyze(tool, files, work, profile="core"):
     binary = java()
     if not binary:
         raise ValueError("Java runtime missing. Set JAVA_HOME or add Java to PATH.")
     classpath = os.pathsep.join(map(str, libraries(tool)))
     rules = TOOLS / (tool + ".xml")
+    options = COMMANDS[tool].copy()
+    jvm = LEGACY_CHECKSTYLE if tool == "checkstyle" and profile == "legacy" else []
+    builtin = tool == "pmd" and profile == "core"
+    if builtin:
+        options[options.index("-R") + 1] = CORE_PMD
+    rule_data = CORE_PMD.encode() if builtin else rules.read_bytes()
     with TemporaryDirectory(dir=work) as tmp:
         folder = Path(tmp)
-        shutil.copyfile(rules, folder / rules.name)
+        if not builtin:
+            (folder / rules.name).write_bytes(rule_data)
         # Neither a project classpath nor a project ruleset is loaded. A short directory
         # argument also avoids shell limits and PMD's comma-separated path syntax.
         paths = {}
@@ -104,8 +119,8 @@ def analyze(tool, files, work):
             path.parent.mkdir(parents=True)
             path.write_bytes(source.read_bytes().removeprefix(b"\xef\xbb\xbf"))
             paths[path] = name
-        command = [binary, "-Dfile.encoding=UTF-8", "-Duser.language=en", "-cp", classpath,
-                   *COMMANDS[tool]]
+        command = [binary, "-Dfile.encoding=UTF-8", "-Duser.language=en", *jvm, "-cp", classpath,
+                   *options]
         result = subprocess.run(command, cwd=folder, capture_output=True, timeout=120)
         if not result.stdout or (tool == "pmd" and result.returncode not in (0, 5)):
             raise ValueError(f"{tool} exited {result.returncode}: " + result.stderr.decode(errors="replace")[:500])
@@ -115,7 +130,14 @@ def analyze(tool, files, work):
             version, findings, gaps = pmd(result.stdout, paths, folder)
         if result.returncode and not gaps:
             raise ValueError(f"Unexpected {tool} exit {result.returncode}")
-        return {"version": version, "rules_sha256": hashlib.sha256(rules.read_bytes()).hexdigest(),
+        for finding in findings:
+            rule = finding["rule"]
+            if finding.get("suppressed") or rule in ("SystemPrintln", "UseEqualsToCompareStrings"):
+                finding["level"] = "Review"
+            else:
+                finding["level"] = "Error" if rule == "PreserveStackTrace" else "Warning"
+        return {"version": version, "profile": profile,
+                "rules_sha256": hashlib.sha256(rule_data + " ".join(jvm).encode()).hexdigest(),
                 "files": len(files), "findings": findings, "gaps": gaps,
                 "status": "PARTIAL" if gaps else "SCANNED"}
 
@@ -129,8 +151,7 @@ def summary(metrics):
 def doctor(parser):
     """Exercise both CLIs and the native parser without reading a project."""
     sample = b'''import java.util.List;
-import java.math.BigDecimal;
-class Price { BigDecimal fee() { return new BigDecimal(0.1); } }
+class Price { boolean free(String code) { return code == "FREE"; } }
 '''
     if parser.parse(sample).root_node.has_error:
         print("Tree-sitter failed to parse the Java fixture.")
@@ -139,7 +160,7 @@ class Price { BigDecimal fee() { return new BigDecimal(0.1); } }
     with TemporaryDirectory() as tmp:
         source = Path(tmp).resolve() / "Price.java"
         source.write_bytes(sample)
-        for tool, rule in (("checkstyle", "UnusedImports"), ("pmd", "AvoidDecimalLiteralsInBigDecimalConstructor")):
+        for tool, rule in (("checkstyle", "UnusedImports"), ("pmd", "UseEqualsToCompareStrings")):
             try:
                 result = analyze(tool, [str(source)], source.parent)
                 if result["gaps"] or rule not in {row["rule"] for row in result["findings"]}:

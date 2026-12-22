@@ -9,7 +9,7 @@ MULTI = HERE / "requirements-multi.txt"
 JAVA_ONLY = not MULTI.is_file() or (HERE.parent / "wheels").is_dir()
 REQUIREMENTS = HERE / "requirements.txt" if JAVA_ONLY else MULTI
 LANGUAGES = ("java",) if JAVA_ONLY else (
-    "java", "python", "typescript", "tsx", "javascript", "go", "clojure", "rust", "swift")
+    "java", "python", "typescript", "tsx", "javascript", "vue", "go", "clojure", "rust", "swift")
 
 
 @lru_cache(maxsize=None)

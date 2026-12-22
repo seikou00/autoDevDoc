@@ -15,7 +15,7 @@ MARKERS = {"java": ("pom.xml", "build.gradle", "build.gradle.kts"),
 REPORTS = {"java": ("target/site/jacoco/jacoco.xml", "build/reports/jacoco/test/jacocoTestReport.xml"),
            "web": ("coverage/lcov.info", "target/coverage/typescript/lcov.info")}
 WEB_SUFFIXES = {suffix for suffix, language in GRAMMARS.items()
-                if language in ("javascript", "typescript", "tsx")}
+                if language in ("javascript", "typescript", "tsx", "vue")}
 
 
 def module_for(path):

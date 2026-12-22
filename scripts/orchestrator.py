@@ -13,6 +13,7 @@ import time
 
 import review_batches
 import review_java
+import review_web
 import scan
 from measure import digest, measure, snapshot
 from review_record import (DIMENSIONS, check_decisions, decision_findings, decisions_template,
@@ -84,6 +85,12 @@ def render_prompt(plan, role, ticket, shared):
              f"Project root = {plan['root']}\nReview directory = {plan['work']}",
              f"User goal = {plan['goal']}\nProject rules and tests = {plan['context']}",
              prompt_text(role)]
+    if plan.get("profile") == "core":
+        suffixes = {Path(f).suffix.lower() for f in plan["inputs"]["files"]}
+        if ".java" in suffixes and role in ("maintainability", "test_effectiveness"):
+            lines.append(prompt_text("spring" if role == "maintainability" else "java"))
+        if suffixes & review_web.EXTENSIONS and role == "test_effectiveness":
+            lines.append(prompt_text("web"))
     if role == "test_effectiveness":
         evidence = plan["verification"]
         lines.append(f"Run evidence = {evidence['mode']}, {evidence['tests']}, "
@@ -113,7 +120,7 @@ def start(args, work):
     require(not work.exists() or (work.is_dir() and not any(work.iterdir())),
             "Choose an empty review directory.")
     scope = {"paths": args.paths, "base": args.base, "extra": args.include, "related": args.related}
-    limits = {key: getattr(args, key) or default for key, default in scan.LIMITS.items()}
+    profile = args.profile or "core"
     previous = {}
     goal = args.goal
     context = args.context or "Inspect the project's rules and relevant tests."
@@ -124,17 +131,22 @@ def start(args, work):
         require(previous["status"] == "COMPLETE" and previous["run"] == prior["run"]
                 and prior["root"] == str(Path.cwd()), "Finish the same project's baseline first.")
         require(not (args.paths or args.base or args.related or args.goal or args.context or
-                     any(getattr(args, key) for key in scan.LIMITS)), "Reuse the baseline settings.")
+                     args.profile or any(getattr(args, key) for key in scan.ALL_LIMITS)),
+                "Reuse the baseline settings.")
         scope = prior["scope"]
         scope["extra"] = sorted(set(scope["extra"] + prior["inputs"]["files"] + args.include))
+        profile = prior.get("profile", "legacy")
         limits, goal, context = prior["limits"], prior["goal"], prior["context"]
         require(args.test_command == prior["test_command"], "Repeat the baseline test command.")
+    else:
+        args.profile = profile
+        limits = scan.thresholds(args)
     text(goal, "--goal")
     shared = core_principles() + "\n\n" + prompt_text("common")
     inputs, patch = snapshot(scope)
     require(inputs["files"], f"No readable files in scope. Gaps: {inputs['gaps']}")
     work.mkdir(parents=True, exist_ok=True)
-    metrics = measure(inputs, work, limits, args.test_command, args.scan_only)
+    metrics = measure(inputs, work, limits, args.test_command, args.scan_only, profile)
     if previous:
         current = {(m["stack"], m["path"]): m for m in inputs["modules"]}
         for old in prior["inputs"]["modules"]:
@@ -149,7 +161,7 @@ def start(args, work):
     if previous:
         write(work / "before.json", previous)
     manifest = {"run": secrets.token_hex(16), "root": str(Path.cwd()), "work": str(work),
-                "scope": scope, "goal": goal, "context": context, "limits": limits,
+                "scope": scope, "goal": goal, "context": context, "limits": limits, "profile": profile,
                 "python": sys.executable,
                 "test_command": args.test_command, "verification": metrics["verification"],
                 "inputs": inputs, "metrics": fingerprint(metrics),
@@ -164,7 +176,8 @@ def start(args, work):
           "start_seconds": manifest["start_seconds"],
           "prompts": {role: str(work / "prompts" / f"{role}.md") for role in DIMENSIONS},
           "candidates": {r: len(c) for r, c in index["candidates"].items()},
-          "java_checks": review_java.summary(metrics),
+          "profile": profile, "java_checks": review_java.summary(metrics),
+          "web_checks": review_web.summary(metrics),
           "mutator": metrics["mutator"]["mode"], "verification": metrics["verification"],
           "gaps": metrics["gaps"]})
 
@@ -393,7 +406,8 @@ class Review:
         else:
             state = "COMPLETE"
         summary = {"status": state, "run": self.plan["run"], "progress": progress,
-                   "java_checks": review_java.summary(self.metrics),
+                   "profile": self.plan.get("profile", "legacy"), "java_checks": review_java.summary(self.metrics),
+                   "web_checks": review_web.summary(self.metrics),
                    "gaps": gaps, "blocked": blocked, "verification": self.metrics["verification"],
                    "decisions_needed": needs_decisions and not decisions}
         summary["start_seconds"] = self.plan.get("start_seconds")
@@ -442,8 +456,7 @@ def arguments(argv):
     mutation.add_argument("--test-command", type=lambda s: text(s, "test command"),
                           help="Run this trusted project command on a temporary copy")
     mutation.add_argument("--scan-only", type=lambda s: text(s, "reason"), help="Why mutation tests do not apply")
-    for key in scan.LIMITS:
-        init.add_argument("--" + key.replace("_", "-"), type=scan.positive)
+    scan.limit_options(init)
     commands["dispatch"].add_argument("--field", choices=("prompt", "message"), default="prompt")
     commands["dispatch"].add_argument("--mode", choices=("path", "full"), default="path",
                                       help="Send a path and SHA-256 (default) or the full assignment")

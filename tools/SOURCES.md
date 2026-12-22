@@ -25,7 +25,7 @@ Both packages include unmodified Java libraries. [SHA256SUMS](java/SHA256SUMS) p
 | Checkstyle 9.3 | [Maven Central](https://repo.maven.apache.org/maven2/com/puppycrawl/tools/checkstyle/9.3/) and its CLI runtime dependencies | [LGPL 2.1 or later](java/licenses/Checkstyle-LGPL-2.1.txt), [corresponding source](java/licenses/checkstyle-9.3-sources.jar) |
 | PMD 7.17.0 | [Binary distribution](https://github.com/pmd/pmd/releases/tag/pmd_releases%2F7.17.0), CLI, core, Java and runtime dependencies only | [PMD license](java/licenses/PMD.txt) |
 
-The Java profile uses eight XPath rules. Keep Saxon-HE, XML Resolver and nice-xml-messages on the PMD classpath. The optional XML Resolver catalog data JAR is omitted. Recheck all 23 rules with `tests/test_pmd_rules.py` after changing dependencies.
+The legacy Java profile uses eight XPath rules. The core profile selects five built-in PMD rules by name. Keep Saxon-HE, XML Resolver and nice-xml-messages on the PMD classpath. The optional XML Resolver catalog data JAR is omitted. Recheck all 23 rules with `tests/test_pmd_rules.py` after changing dependencies.
 
 This product includes software developed in part by support from the Defense Advanced Research Project Agency (DARPA)
 

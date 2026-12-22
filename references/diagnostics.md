@@ -19,20 +19,47 @@ The offline self-check parses a temporary Java file and verifies a known Checkst
 
 The standard package for mixed projects uses Python 3.10+, venv and pip. It installs `scripts/requirements-multi.txt` under `~/.cache/code-simply` or `CODE_SIMPLY_CACHE`. Use `setup --wheels DIR` for a matching local wheel directory. The POSIX examples below use `python3` for this package. Project tests need their own dependencies.
 
-## Offline Java checks
+## Core and legacy reviews
 
-`review start` and `review start --after` run [Checkstyle](../tools/java/checkstyle.xml) and [PMD](../tools/java/pmd.xml) on temporary copies of selected Java files. No service, build, compiled classes, network access or tests are required. The offline PMD profile selects Java 8 syntax. The standalone `scan` command remains structural only.
+`review start` defaults to `--profile core`. It runs structural checks on selected files and dispatches each candidate once. Use `--profile legacy` for the former nine Checkstyle and 23 PMD rules, physical-line and mixed-depth alerts, and literal checks. The profiles have different coverage. Core excludes the legacy-only defect, resource, concurrency and security checks. Use legacy when the project relies on those checks. A follow-up with `--after` inherits the baseline profile and thresholds. Report any change in tool availability or versions.
 
-| Tool | Example signals |
+### Offline Java checks
+
+The core profile uses [Checkstyle](../tools/java/checkstyle.xml) for empty catches, fall-through, inner assignments, loop control changes, missing braces, double-brace initialization, unused imports and unused locals. PMD runs five [built-in rules](../scripts/review_java.py) for String equality, lost causes, pointless rethrows, stack printing and console output. Only legacy loads the [larger PMD ruleset](../tools/java/pmd.xml). The Java-only package selects Java 8 syntax. Both CLIs use local libraries and temporary source copies without a build, project classpath or network.
+
+Inspect `java_checks`, then `metrics.json` for versions, profile, ruleset fingerprints, suppressions and errors. Treat a PMD string signal as Review until the equality contract is known. Checkstyle emits warnings so its parser errors remain distinguishable. The compact profile omits repeated Tree-sitter checks for imports and empty handlers. If PMD cannot prove a returned string type, review literal comparisons with method results. A known comparison appears once in the inventory. Stream overloads of stack printing need manual verification.
+
+`SCANNED` means the tool ran. `PARTIAL` retains readable files. `BLOCKED` leaves the count unavailable. Inspect `gaps` and `errors`, run `doctor` and restore missing [bundled files](../tools/SOURCES.md) or a compatible runtime. Missing project types can limit PMD coverage. Report project lint and tests separately.
+
+### Optional web checks
+
+Only the standard package runs ESLint during core reviews of JS, JSX, MJS, CJS and Vue. Provide an absolute **trusted** `CODE_SIMPLY_NODE_MODULES` directory outside the inspected checkout or preinstall the packages in the skill's own `node_modules`. The adapter loads local packages and receives selected sources through stdin. It never installs packages, loads project ESLint configuration or runs project scripts. Use the same environment for both review rounds.
+
+| Scope | Tested local packages |
 | --- | --- |
-| Checkstyle | Unused imports, empty handlers, multiple statements per line, string literals compared by reference |
-| PMD | Broken null checks, lost exception causes, open resources, decimal literals passed to BigDecimal, hard-coded cryptographic keys |
+| JavaScript | Node 24, ESLint 9.39.1, globals 16.5.0 |
+| React | eslint-plugin-react 7.37.5 and eslint-plugin-react-hooks 6.1.1 |
+| Vue | eslint-plugin-vue 10.5.1 and vue-eslint-parser 10.2.0 |
 
-Read `java_checks` for counts. `SCANNED` means the tool ran. Check `metrics.json` under `java` for versions, ruleset hashes, signals and errors. In `inventory.json`, Checkstyle corroboration of an existing structural candidate appears under `confirmation`. Review source suppressions marked `suppressed` in context. A signal needs a reviewer decision. Missing project types can limit resolution. These profiles only cover selected Java rules and produce no SonarQube quality gate.
-
-`PARTIAL` preserves results from readable files. `BLOCKED` leaves the count unavailable. Check `gaps` and `errors`, run `doctor`, restore missing or damaged [bundled files](../tools/SOURCES.md) or a compatible Java runtime, then start a fresh review. Do not infer a passing project lint or test run from a zero count.
+Check `web_checks` for versions and status. A missing optional toolchain is SKIPPED and requires manual review. Missing explicitly selected tools, unsupported rules and parse errors leave gaps. Check browser globals and CommonJS assumptions against the project. The adapter ignores inline lint configuration. It checks JSX bindings and uses Vue's template parser. Vue script metrics cover inline JavaScript only. External or typed scripts leave gaps. Vue has no CRAP, duplicate-pair or mutation support. TypeScript and other existing languages keep their previous structural analysis.
 
 ## Inspect the structural scan
+
+Standalone `scan` defaults to the legacy structural report for compatibility. Use `scan --profile core` for review measurements without launching Checkstyle, PMD or ESLint. In Java, JavaScript, JSX and inline Vue JavaScript, core produces at most one complexity candidate per callable. A value equal to the maximum is allowed. These are Review hints only.
+
+| Core maximum | Default | Interpretation |
+| --- | ---: | --- |
+| `--effective-lines` | 40 | Body lines with code excluding blank, comment-only and brace or semicolon-only lines. Skip nested callables. |
+| `--max-parameters` | 5 | Count declared parameters. A destructured or variadic argument counts once. |
+| `--if-depth` | 2 | Outermost if counts as one. An else-if chain uses one level. |
+| `--loop-depth` | 2 | Count mixed loops together, separately from conditions. |
+| `--boolean-operators` | 3 | Count short-circuit AND and OR operators within a logical expression. |
+| `--cyclomatic` | 10 | Start at one. Add each if, loop, catch, ternary, non-default switch case and short-circuit AND or OR. The coverage tool has separate counting conventions. |
+| `--lambda-lines` | 15 | Apply instead of the ordinary effective-line maximum to lambdas and arrow functions. |
+
+For core, explicit `--lines` and `--parameters` also set the respective new maxima unless overridden. Raw physical spans and control paths remain available. Keep clear sequences and guard clauses intact.
+
+### Legacy structural scan
 
 Choose the command that matches the request. Use a fresh output path for each run.
 
@@ -56,7 +83,7 @@ For each file, compare `checks`, `methods`, and `parse_errors` with the source. 
 | `--try-depth` | 2 | Count enclosing `try` statements, including Java resource blocks. Handlers and cleanup share their owner's level. |
 | `--repeats` and `--string-length` | 2 and 6 | Compare exact literal contents across the invocation. Inspect every location before extracting a constant. |
 
-All thresholds are inclusive. The numeric literal check ignores 0, 1, and -1. The import check cannot resolve shadowing, dynamic uses or re-exports. Inspect wildcard and side-effect imports manually.
+Legacy thresholds are inclusive. The numeric literal check ignores 0, 1, and -1. The import check cannot resolve shadowing, dynamic uses or re-exports. Inspect wildcard and side-effect imports manually.
 
 ## Inspect complexity and reuse
 

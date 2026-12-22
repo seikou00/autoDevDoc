@@ -6,13 +6,49 @@
     <property name="severity" value="warning"/>
     <module name="TreeWalker">
         <module name="UnusedImports"/>
-        <module name="RedundantImport"/>
-        <module name="MultipleVariableDeclarations"/>
-        <module name="OneStatementPerLine"/>
-        <module name="EmptyStatement"/>
-        <module name="EmptyCatchBlock"/>
-        <module name="StringLiteralEquality"/>
-        <module name="SimplifyBooleanExpression"/>
-        <module name="SimplifyBooleanReturn"/>
+        <module name="EmptyCatchBlock">
+            <property name="commentFormat" value="${simply.catch}" default="(?i)^(?!.*(?:TODO|FIXME)).*\p{L}.*$"/>
+        </module>
+        <module name="UnusedLocalVariable">
+            <property name="severity" value="${simply.core}" default="warning"/>
+        </module>
+        <module name="FallThrough">
+            <property name="severity" value="${simply.core}" default="warning"/>
+        </module>
+        <module name="InnerAssignment">
+            <property name="severity" value="${simply.core}" default="warning"/>
+        </module>
+        <module name="ModifiedControlVariable">
+            <property name="severity" value="${simply.core}" default="warning"/>
+            <property name="skipEnhancedForLoopVariable" value="true"/>
+        </module>
+        <module name="NeedBraces">
+            <property name="severity" value="${simply.core}" default="warning"/>
+        </module>
+        <module name="AvoidDoubleBraceInitialization">
+            <property name="severity" value="${simply.core}" default="warning"/>
+        </module>
+        <!-- Preserve the former profile for comparisons with earlier reviews. -->
+        <module name="RedundantImport">
+            <property name="severity" value="${simply.legacy}" default="ignore"/>
+        </module>
+        <module name="MultipleVariableDeclarations">
+            <property name="severity" value="${simply.legacy}" default="ignore"/>
+        </module>
+        <module name="OneStatementPerLine">
+            <property name="severity" value="${simply.legacy}" default="ignore"/>
+        </module>
+        <module name="EmptyStatement">
+            <property name="severity" value="${simply.legacy}" default="ignore"/>
+        </module>
+        <module name="StringLiteralEquality">
+            <property name="severity" value="${simply.legacy}" default="ignore"/>
+        </module>
+        <module name="SimplifyBooleanExpression">
+            <property name="severity" value="${simply.legacy}" default="ignore"/>
+        </module>
+        <module name="SimplifyBooleanReturn">
+            <property name="severity" value="${simply.legacy}" default="ignore"/>
+        </module>
     </module>
 </module>

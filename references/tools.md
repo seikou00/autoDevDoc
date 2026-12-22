@@ -24,6 +24,8 @@ $work = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 
 Check `inputs.excluded` in manifest.json. Explicitly select any skipped source that belongs in scope. Untracked files have no patch. Compare inventory.json and changes.diff with the working tree. The scanner reads whole files. The bundled tools measure complexity, compare duplicates against nearby and related sources, and identify mutation sites. Use project thresholds where available. See [diagnostics](diagnostics.md) for threshold definitions, setup and incomplete measurements.
 
+Use the default `core` profile for compact reviews. Choose `--profile legacy` when earlier checks are required, including the larger Java ruleset. Repeat a completed baseline with `--after` and no profile flag. For web sources, verify [local ESLint support](diagnostics.md#optional-web-checks) and report `web_checks` separately. A skipped analyzer has no pass result.
+
 Checkstyle and PMD only report candidates. A review request leaves project files untouched. For Java, check `java_checks` on start and in the brief. Each [offline rule hit](diagnostics.md#offline-java-checks) enters the assigned role's inventory for verification. Report these separately from the project's own lint command and test results.
 
 ### Spotless for Maven Java

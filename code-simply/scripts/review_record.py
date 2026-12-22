@@ -6,6 +6,7 @@ from pathlib import Path
 from check_review import DIMENSIONS
 from measure import digest
 import review_java
+import review_web
 
 
 def require(condition, message):
@@ -43,9 +44,10 @@ def text(value, field):
 
 
 def java_role(rule):
-    if rule in ("UnusedImports", "RedundantImport", "UnusedAssignment"):
+    if rule in ("UnusedImports", "UnusedLocalVariable", "RedundantImport", "UnusedAssignment",
+                "AvoidDoubleBraceInitialization", "AvoidRethrowingException"):
         return "maintainability"
-    if rule in ("OneStatementPerLine", "MultipleVariableDeclarations",
+    if rule in ("NeedBraces", "OneStatementPerLine", "MultipleVariableDeclarations",
                 "SimplifyBooleanExpression", "SimplifyBooleanReturn"):
         return "readability"
     return "test_effectiveness"
@@ -64,13 +66,18 @@ def inventory(inputs, metrics):
         rows = candidates[role]
         rows[f"C{len(rows)+1}"] = item
 
+    pmd_strings = {(row["file"], row["line"], row["column"])
+                   for row in metrics.get("java", {}).get("pmd", {}).get("findings", [])
+                   if row["rule"] == "UseEqualsToCompareStrings"}
     for item in metrics["scan"].get("findings", []):
         check = item["check"]
-        if check in ("lines", "parameters", "depth", "try_depth"):
+        if check == "string_result_comparison" and (item["file"], item["line"], item["column"]) in pmd_strings:
+            continue
+        if check in ("complexity", "lines", "parameters", "depth", "try_depth"):
             role = "complexity"
         elif check in ("todo", "qualified_name"):
             role = "readability"
-        elif check == "empty_handler":
+        elif check in ("empty_handler", "stack_trace_overload", "string_result_comparison"):
             role = "test_effectiveness"
         else:
             role = "maintainability"
@@ -93,6 +100,9 @@ def inventory(inputs, metrics):
                 row["confirmation"] = {"tool": tool, **finding}
             else:
                 add(java_role(rule), {"check": tool, **finding})
+    for finding in (metrics.get("web") or {}).get("findings", []):
+        role = "maintainability" if finding["rule"] == "no-unused-vars" else "test_effectiveness"
+        add(role, {"check": "eslint", **finding})
     return {"units": units, "candidates": candidates}
 
 
@@ -125,6 +135,7 @@ def validate_result(index, role, receipt, result, *, partial=False):
     sources = {}
     for key, finding in findings.items():
         text(key, "finding ID")
+        require(finding.get("level", "Review") in ("Error", "Warning", "Review"), f"Invalid level for {key}")
         for field in ("example", "impact", "change", "tradeoff", "verify"):
             text(finding[field], f"{key}.{field}")
         locations = finding["locations"]
@@ -188,6 +199,7 @@ def decision_findings(index, results):
     for role, result in results.items():
         for ref, finding in result["findings"].items():
             item = {k: finding[k] for k in ("example", "impact", "change", "tradeoff", "verify")}
+            item["level"] = finding.get("level", "Review")
             item["locations"] = [
                 {"file": index["units"][loc["unit"]]["file"], "unit": loc["unit"], "line": loc["line"]}
                 for loc in finding["locations"]
@@ -213,6 +225,7 @@ def selected_evidence(results, role, *ids):
 def summarize(metrics):
     report = metrics["scan"].get("summary", {})
     return {**report, "gaps": len(metrics["gaps"]), "java_checks": review_java.summary(metrics),
+            "web_checks": review_web.summary(metrics),
             "verification": metrics["verification"],
             "complexity": metrics["crapper"].get("rows", []),
             "duplicates": len(metrics["dryer"].get("pairs", [])),
