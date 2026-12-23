@@ -7,6 +7,12 @@ description: Review or simplify code while preserving behavior. Use for refactor
 
 Make the business rule easier to follow from entry to outcome. Leave clear code alone. For a review request, report findings without editing the project.
 
+## Offline Java environment
+
+Use the [bundled launcher](references/diagnostics.md#setup) with JDK 8. The small Windows ZIP includes parsers for **64-bit CPython 3.10** (including 3.10.6) and **32-bit CPython 3.12**. The embedded ZIP uses its own `runtime\python.exe`.
+
+Run `scripts/run.py doctor` before the first scan and check its exit code. Never run pip, create a virtual environment, download dependencies or change system settings to fix an offline review. If a parser cannot load, use an already available compatible interpreter or embedded package. Otherwise report the diagnostic and stop. Only run Maven checks with a locally available distribution and cached dependencies.
+
 ## Five core principles
 
 1. **Preserve behavior.** Keep contracts, boundary values, exceptions, permissions, side effects, call order, cleanup, retries and timing intact. Never weaken assertions. Report suspected defects separately.

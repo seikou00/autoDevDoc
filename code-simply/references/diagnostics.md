@@ -2,20 +2,26 @@
 
 ## Setup
 
-The Java-only offline package targets Windows 10 x86 with JDK 8. Extract each package into a fresh, short directory. Set `JAVA_HOME` to the JDK directory or put its bin directory on `PATH`.
-- `code-simply-offline.zip` uses local **32-bit CPython 3.12** and the included win32 parsers. Set `$python` to that executable if it is not the default. Other platforms require Python 3.10+ with both exact [parser versions](../scripts/requirements.txt) already installed in the selected interpreter and visible under `-I`.
+### Offline Java package
+
+Extract the ZIP into a fresh, short directory. Use JDK 8 from `JAVA_HOME` or `PATH`. The launcher selects native extensions by the running Python interpreter's architecture and version. A 64-bit Windows 10 machine can also run 32-bit Python.
+
+- `code-simply-offline.zip` uses local **64-bit CPython 3.10** (including 3.10.6) with `vendor/win_amd64` or **32-bit CPython 3.12** with `vendor/win32`. Set `$python` to the compatible executable if it is not the default.
 - `code-simply-offline-embedded.zip` includes CPython 3.12 x86 for machines without a compatible Python. Use this package if the local interpreter cannot load the parsers.
 
-Neither package installs dependencies, creates a virtual environment or requires network access for static analysis.
+Keep the review offline. Do not run pip, create a virtual environment or fetch dependencies. If neither interpreter is available, report the blocker. On other platforms, the small ZIP can use matching [parsers](../scripts/requirements.txt) already visible to Python 3.10+ under `-I`.
 
 ```powershell
 $skill = 'C:\skills\code-simply'
 $python = Join-Path $skill 'runtime\python.exe'
 if (!(Test-Path $python)) { $python = 'python' }
 & $python -I -B -X utf8 "$skill\scripts\run.py" doctor
+if ($LASTEXITCODE -ne 0) { throw 'Offline self-check failed. See the diagnostic above.' }
 ```
 
-The offline self-check parses a temporary Java file and verifies a known Checkstyle and PMD finding. Exit 0 confirms both tools ran. Check the reported interpreter and bitness if parser loading fails. Keep reports outside the project.
+The self-check prints the interpreter and both parser paths, parses a temporary Java file and verifies a known finding from each of Checkstyle and PMD. Exit 0 confirms both tools ran. Keep reports outside the project.
+
+### Standard package only
 
 The standard package for mixed projects uses Python 3.10+, venv and pip. It installs `scripts/requirements-multi.txt` under `~/.cache/code-simply` or `CODE_SIMPLY_CACHE`. Use `setup --wheels DIR` for a matching local wheel directory. The POSIX examples below use `python3` for this package. Project tests need their own dependencies.
 
@@ -117,7 +123,7 @@ Report killed, survived, and uncovered counts separately. Divide killed by the s
 
 ## Recover missing evidence
 
-If a command fails, keep its error and continue the other checks. Run `doctor` to locate missing dependencies. Retry setup with compatible wheels or a writable cache. Do not skip a whole dimension because one tool failed.
+If a command fails, keep its error and continue independent checks. Run `doctor` to locate missing dependencies. For offline Java reviews, report missing components without installing anything. Only the standard package can retry setup with compatible wheels or a writable cache.
 
 | Missing check | Next step |
 | --- | --- |

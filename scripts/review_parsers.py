@@ -6,7 +6,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MULTI = HERE / "requirements-multi.txt"
-JAVA_ONLY = not MULTI.is_file() or (HERE.parent / "wheels").is_dir()
+# Prefer offline mode even when an older mixed-language install left files behind.
+JAVA_ONLY = not MULTI.is_file() or any((HERE.parent / name).is_dir() for name in ("wheels", "vendor", "runtime"))
+WINDOWS_ABIS = {"win_amd64": "310", "win32": "312"}
 REQUIREMENTS = HERE / "requirements.txt" if JAVA_ONLY else MULTI
 LANGUAGES = ("java",) if JAVA_ONLY else (
     "java", "python", "typescript", "tsx", "javascript", "vue", "go", "clojure", "rust", "swift")

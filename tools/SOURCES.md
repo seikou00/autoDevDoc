@@ -8,9 +8,11 @@ The launcher imports the Python packages directly. Each directory includes the p
 | [dryer](dryer/LICENSE) | `ad371d460854b937039410d2c3889a4da94a753a` | Use the shared parser provider and the JavaScript grammar for JS and JSX. Treat Swift's anonymous `nil` token as a literal. |
 | [mutator](mutator/LICENSE) | `264dc965fa79b60942018143e7e323b517635a69` | Distinguish Swift prefix negation from force unwraps. Set the Windows directory link flag, copy files when Windows denies link creation, and stop timed out Windows processes. Check baseline and worker test execution before scoring mutants. |
 
-## Windows 10 x86 runtime
+## Windows 10 offline packages
 
-Build the local Python package with `python scripts/package_skill.py --wheels code-simply/wheels`. It contains only the parser extensions under `vendor/win32` for local 32-bit CPython 3.12. Add `--embed-python` to build the self-contained variant instead.
+Build `code-simply-offline.zip` with `python scripts/package_skill.py --wheels code-simply/wheels`. The packager verifies the wheels against `scripts/windows-wheels.sha256` and extracts the extensions and licenses. The launcher selects `vendor/win_amd64` for 64-bit CPython 3.10 and `vendor/win32` for 32-bit CPython 3.12. Add `--embed-python` to build the self-contained x86 variant.
+
+The win_amd64 wheels come directly from PyPI. [tree-sitter 0.25.2](https://pypi.org/project/tree-sitter/0.25.2/#files) uses the CPython 3.10 ABI. [tree-sitter-java 0.23.5](https://pypi.org/project/tree-sitter-java/0.23.5/#files) uses the CPython stable ABI starting with 3.9. Verify the SHA-256 values against PyPI when updating them.
 
 Only the embedded variant includes the [CPython 3.12.10 embeddable win32 distribution](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-win32.zip) with its original license. The distribution ZIP has SHA-256 `084b9eb24cb848605c895d05b738fbc2572efc8b4c18c415a824065864a2b853`. The packager checks the extracted files against `scripts/win32-runtime.sha256`.
 

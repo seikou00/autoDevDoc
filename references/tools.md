@@ -2,7 +2,7 @@
 
 Run [the launcher](../scripts/run.py) from the project root. Reserve a new private directory outside the project for each round. It holds code excerpts and test commands.
 
-The [offline package](diagnostics.md#setup) targets Windows 10 x86 and JDK 8. Use local 32-bit CPython 3.12 for the small ZIP or the embedded ZIP on machines without Python. Both include the Java parser extensions. For mixed projects use the standard package with a local Python 3.10+, venv and pip.
+The [Java offline package](diagnostics.md#setup) supports Windows 10 and JDK 8. Use 64-bit CPython 3.10 or 32-bit CPython 3.12 with the small ZIP. The embedded ZIP has its own interpreter. Both include the Java parsers. Never install dependencies during an offline review. Mixed-language projects use the separate standard package.
 
 ## Start the review
 
@@ -11,6 +11,8 @@ $skill = 'C:\skills\code-simply'
 $run = Join-Path $skill 'scripts\run.py'
 $python = Join-Path $skill 'runtime\python.exe'
 if (!(Test-Path $python)) { $python = 'python' }
+& $python -I -B -X utf8 $run doctor
+if ($LASTEXITCODE -ne 0) { throw 'See the launcher diagnostics before scanning.' }
 $work = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 & $python -I -B -X utf8 $run review start --work $work --goal 'Review checkout pricing' --context 'API and preview must agree. Preserve audit timing.' --paths api/Shipping.java
 ```
@@ -45,7 +47,8 @@ git diff HEAD -- @edited
 - Match `review start`. Use task filenames for working changes, `--base REF` for a revision, or `--paths` for explicit files or directories. Filenames after the base narrow the check. Keep `--include` additions and omit `--related`. A bare `check` skips Maven.
 - Only list authorized files in `--edit`. The launcher formats working changes since HEAD and non-ignored untracked files, then checks the review scope and formatted files. It merges compatible checks automatically. Rerun after further edits.
 - Spotless reads **whole working files**. Warn about partially staged files first. Inspect untracked files separately and never stage changes. Each module uses `-N` and absolute `-DspotlessFiles` filters. Never retry unfiltered.
-- Use the root wrapper or Maven on PATH. The launcher reuses active plugins or a temporary sibling POM with [Spotless 2.30.0](../tools/java/spotless.xml), Eclipse 4.19.0 and the [bundled style](../tools/java/cmbcodestyle.eclipse.xml). Offline runs need cached dependencies, including Maven Help 3.4.0 for effective models.
+- The offline package runs local `mvn --offline` from PATH. It skips the wrapper because it can download Maven. Report missing Maven or uncached plugins as a Spotless gap and continue the Java scan. The standard package uses the root wrapper or Maven on PATH.
+- The launcher reuses active plugins or a temporary sibling POM with [Spotless 2.30.0](../tools/java/spotless.xml), Eclipse 4.19.0 and the [bundled style](../tools/java/cmbcodestyle.eclipse.xml). Offline runs need cached dependencies, including Maven Help 3.4.0 for effective models.
 - Counts show selected files. Report skips, project exclusions, incompatible ratchets and execution errors as coverage gaps. Distinguish format violations from tool failures and continue other checks.
 
 ### Choose test evidence

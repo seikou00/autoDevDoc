@@ -1,4 +1,4 @@
-"""Pass --wheels code-simply/wheels for the Windows 10 x86 / Java 8 offline package."""
+"""Pass --wheels code-simply/wheels for the Windows 10 x64 and x86 / Java 8 offline package."""
 
 import argparse
 from hashlib import sha256
@@ -6,6 +6,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 from tempfile import NamedTemporaryFile
 import review_java
+from review_parsers import WINDOWS_ABIS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,6 +19,21 @@ def add_runtime(bundle):
         if sha256(data).hexdigest() != expected:
             raise ValueError(f"Changed Windows runtime file: {name}")
         bundle.writestr("code-simply/runtime/" + name, data)
+
+
+def parser_wheels(folder, platform):
+    pins = (ROOT / "scripts/windows-wheels.sha256").read_text(encoding="ascii").splitlines()
+    checksums = {name: checksum for checksum, name in (line.split() for line in pins)}
+    cp = "cp" + WINDOWS_ABIS[platform]
+    for pin in (ROOT / "scripts/requirements.txt").read_text(encoding="utf-8").splitlines():
+        name, version = pin.split("==")
+        tag = f"{cp}-{cp}" if name == "tree-sitter" else "cp39-abi3"
+        wheel = folder / f"{name.replace('-', '_')}-{version}-{tag}-{platform}.whl"
+        if not wheel.is_file():
+            raise ValueError(f"Missing {platform} wheel for {pin}: {wheel}")
+        if sha256(wheel.read_bytes()).hexdigest() != checksums.get(wheel.name):
+            raise ValueError(f"Unverified parser wheel: {wheel.name}")
+        yield wheel
 
 
 def add_parsers(bundle, wheels, destination):
@@ -66,15 +82,11 @@ def main():
         if not (sources / "cli.py").is_file():
             parser.error(f"Missing tool: {name}")
         files.extend(sorted(sources.rglob("*.py")))
-    wheels = []
+    parsers = {}
     if args.wheels:
-        for pin in (ROOT / "scripts/requirements.txt").read_text(encoding="utf-8").splitlines():
-            name, version = pin.split("==")
-            tag = "cp312-cp312" if name == "tree-sitter" else "cp39-abi3"
-            wheel = args.wheels / f"{name.replace('-', '_')}-{version}-{tag}-win32.whl"
-            if not wheel.is_file():
-                parser.error(f"Missing Windows x86 wheel for {pin}: {wheel}")
-            wheels.append(wheel)
+        for platform in (("win32",) if args.embed_python else WINDOWS_ABIS):
+            destination = "runtime" if args.embed_python else "vendor/" + platform
+            parsers[destination] = list(parser_wheels(args.wheels, platform))
     else:
         files.extend([ROOT / "scripts/requirements-multi.txt", ROOT / "scripts/review_web.cjs",
                       ROOT / "tools/eslint.json"])
@@ -86,10 +98,10 @@ def main():
             bundle.write(guide / "SKILL.md", "code-simply/SKILL.md")
             for path in files:
                 bundle.write(path, "code-simply/" + path.relative_to(ROOT).as_posix())
-            if wheels:
-                if args.embed_python:
-                    add_runtime(bundle)
-                add_parsers(bundle, wheels, "runtime" if args.embed_python else "vendor/win32")
+            if args.embed_python:
+                add_runtime(bundle)
+            for destination, wheels in parsers.items():
+                add_parsers(bundle, wheels, destination)
         archive.replace(output)
     finally:
         archive.unlink(missing_ok=True)

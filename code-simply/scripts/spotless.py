@@ -15,6 +15,7 @@ from uuid import uuid4
 import xml.etree.ElementTree as ET
 
 import measure
+from review_parsers import JAVA_ONLY
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools/java"
 STYLE = "cmbcodestyle.eclipse.xml"
@@ -112,9 +113,16 @@ def modules(review, edits, dirty):
 
 def maven(pom, *args):
     wrapper = Path.cwd() / ("mvnw.cmd" if os.name == "nt" else "mvnw")
-    executable = str(wrapper) if wrapper.is_file() else shutil.which("mvn")
-    if not executable:
-        raise ValueError("Maven or Maven wrapper required")
+    # A wrapper can download Maven before Maven sees --offline.
+    if JAVA_ONLY:
+        executable = shutil.which("mvn")
+        if not executable:
+            raise ValueError("Offline Spotless requires a local Maven on PATH. No downloads allowed.")
+        args = ("--offline", *args)
+    else:
+        executable = str(wrapper) if wrapper.is_file() else shutil.which("mvn")
+        if not executable:
+            raise ValueError("Maven or Maven wrapper required")
     subprocess.run([executable, "-B", "-N", "-f", str(pom), *args], check=True)
 
 

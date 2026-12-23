@@ -330,6 +330,23 @@ class Spotless(unittest.TestCase):
         self.assertEqual(spotless.file_pattern(r"C:\a,b\C$.java"),
                          r"C\x{3a}\x{5c}a\x{2c}b\x{5c}C\x{24}\x{2e}java")
 
+    def test_offline_maven_never_bootstraps_wrapper(self):
+        wrapper = Path.cwd() / ("mvnw.cmd" if os.name == "nt" else "mvnw")
+        wrapper.touch()
+        with patch.object(spotless, "JAVA_ONLY", True), patch("shutil.which") as which, patch("subprocess.run") as run:
+            which.return_value = None
+            with self.assertRaisesRegex(ValueError, "local Maven"):
+                spotless.maven(self.pom, "spotless:check")
+            run.assert_not_called()
+            which.return_value = "mvn"
+            spotless.maven(self.pom, "spotless:check")
+            run.assert_called_once_with(["mvn", "-B", "-N", "-f", str(self.pom), "--offline", "spotless:check"],
+                                        check=True)
+        with patch.object(spotless, "JAVA_ONLY", False), patch("subprocess.run") as run:
+            spotless.maven(self.pom, "spotless:check")
+            run.assert_called_once_with([str(wrapper), "-B", "-N", "-f", str(self.pom), "spotless:check"],
+                                        check=True)
+
     @unittest.skipUnless(os.environ.get("TEST_SPOTLESS_MAVEN"), "requires Maven and plugin cache")
     def test_maven_working_scope_reports_only_selected_violations(self):
         b, other = self.src / "B.java", self.src / "Other.java"

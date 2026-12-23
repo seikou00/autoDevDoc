@@ -15,7 +15,7 @@ MIN_PYTHON = (3, 10)
 
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(HERE)] + [str(ROOT / "tools" / name / "src") for name in TOOLS]
-from review_parsers import JAVA_ONLY, LANGUAGES, REQUIREMENTS, parser_for
+from review_parsers import JAVA_ONLY, LANGUAGES, REQUIREMENTS, WINDOWS_ABIS, parser_for
 
 
 def python_command():
@@ -76,6 +76,11 @@ def dispatch(tool, args):
             parser_for(grammar)
         print("Parsers ready:", ", ".join(LANGUAGES), "Python:", sys.executable)
         print("Java runtime:", review_java.java() or "unavailable (Java review will have gaps)")
+        if JAVA_ONLY:
+            import tree_sitter
+            import tree_sitter_java
+            for module in (tree_sitter, tree_sitter_java):
+                print(module.__name__, module.__file__)
         if tool == "doctor" and JAVA_ONLY:
             return review_java.doctor(parser_for("java"))
         for name in review_java.COMMANDS:
@@ -109,10 +114,15 @@ def load_local_parsers():
     import sysconfig
     from importlib.metadata import version
 
-    platform = sysconfig.get_platform()
-    if platform == "win32" and sys.implementation.cache_tag == "cpython-312":
-        sys.path.insert(0, str(ROOT / "vendor/win32"))
+    platform = sysconfig.get_platform().replace("-", "_")
+    abi = WINDOWS_ABIS.get(platform)
+    bundled = abi and sys.implementation.cache_tag == f"cpython-{abi}"
+    folder = ROOT / "vendor" / platform
     try:
+        if bundled:
+            if not folder.is_dir():
+                raise ValueError(f"Missing bundled directory {folder}")
+            sys.path.insert(0, str(folder))
         if sys.version_info < MIN_PYTHON:
             raise ValueError("Python 3.10 or later required")
         for pin in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
@@ -120,11 +130,15 @@ def load_local_parsers():
             if version(name) != expected:
                 raise ValueError(f"Expected {pin}")
         parser_for("java")
+        if bundled:
+            for name in ("tree_sitter", "tree_sitter_java"):
+                if not Path(sys.modules[name].__file__).resolve().is_relative_to(folder):
+                    raise ValueError(f"{name} was not loaded from {folder}")
     except (ImportError, OSError, ValueError, TypeError) as error:
         raise SystemExit(
             f"Java parser unavailable for {sys.implementation.cache_tag} {platform}: {error}. "
-            "Use 32-bit CPython 3.12, the embedded ZIP, or a local Python 3.10+ "
-            "with matching packages from scripts/requirements.txt."
+            "Offline mode: do not download or install dependencies. Use 64-bit CPython 3.10 "
+            "or 32-bit CPython 3.12 with a fresh offline ZIP, or use the embedded ZIP."
         ) from error
 
 
@@ -136,17 +150,16 @@ def main():
     if options.tool == "spotless":
         import spotless
         return spotless.main(options.args)
-    if JAVA_ONLY and (ROOT / "vendor").is_dir():
-        if options.tool != "review" or options.args[:1] == ["start"]:
+    if JAVA_ONLY:
+        # Offline distributions never enter the standard venv/pip bootstrap.
+        if os.name == "nt" and not (ROOT / "vendor").is_dir():
+            python = ROOT / "runtime/python.exe"
+            if not python.is_file():
+                raise SystemExit("Incomplete offline ZIP. Extract it into a fresh directory. Do not install packages.")
+            if Path(sys.executable).resolve() != python:
+                return subprocess.call([str(python), "-I", "-B", "-X", "utf8", str(HERE / "run.py"), *sys.argv[1:]])
+        elif options.tool != "review" or options.args[:1] == ["start"]:
             load_local_parsers()
-        return dispatch(options.tool, options.args)
-    if os.name == "nt" and JAVA_ONLY:
-        # Embedded CPython has its own _pth and preinstalled win32 extensions.
-        python = ROOT / "runtime/python.exe"
-        if not python.is_file():
-            raise SystemExit("Missing runtime/python.exe. Extract the complete Windows x86 package.")
-        if Path(sys.executable).resolve() != python:
-            return subprocess.call([str(python), "-I", "-B", "-X", "utf8", str(HERE / "run.py"), *sys.argv[1:]])
         return dispatch(options.tool, options.args)
     if sys.version_info < MIN_PYTHON:
         return subprocess.call(python_command() + ["-I", str(HERE / "run.py"), *sys.argv[1:]])
