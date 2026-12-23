@@ -1,5 +1,6 @@
 """Optional ESLint checks. Never discover or install packages in the target project."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 EXTENSIONS = {".js", ".jsx", ".mjs", ".cjs", ".vue"}
 
 
-def analyze(files):
+def analyze(files, limits=None):
     directory = os.environ.get("CODE_SIMPLY_NODE_MODULES")
     modules = Path(directory).expanduser() if directory else HERE.parent / "node_modules"
     result = {"files": len(files), "findings": [], "gaps": []}
@@ -21,6 +22,12 @@ def analyze(files):
     node = shutil.which("node")
     if not node:
         raise ValueError("Node.js unavailable for ESLint")
+    config = json.loads((HERE.parent / "tools/eslint.json").read_text(encoding="utf-8"))
+    for key, rule in (("effective_lines", "max-lines-per-function"), ("max_parameters", "max-params"),
+                      ("web_depth", "max-depth"), ("cyclomatic", "complexity")):
+        if limits and key in limits and rule in config["complexity"]:
+            config["complexity"][rule][1]["max"] = limits[key]
+    result["rules_sha256"] = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
     payload = []
     for name in files:
         try:
@@ -28,7 +35,7 @@ def analyze(files):
         except (OSError, UnicodeError) as exc:
             result["gaps"].append({"file": name, "reason": str(exc)})
     run = subprocess.run([node, str(HERE / "review_web.cjs"), str(modules.resolve())],
-                         cwd=HERE, input=json.dumps(payload, ensure_ascii=False), encoding="utf-8",
+                         cwd=HERE, input=json.dumps({"config": config, "sources": payload}), encoding="utf-8",
                          capture_output=True, timeout=120)
     if run.returncode:
         raise ValueError(f"ESLint exited {run.returncode}: {run.stderr[:400]}")

@@ -28,6 +28,37 @@
         <module name="AvoidDoubleBraceInitialization">
             <property name="severity" value="${simply.core}" default="warning"/>
         </module>
+        <!-- Info events are review prompts. Checkstyle counts nesting from zero. -->
+        <module name="MethodLength">
+            <property name="severity" value="${simply.metrics}" default="info"/>
+            <property name="max" value="${simply.effective_lines}" default="40"/>
+            <property name="countEmpty" value="false"/>
+        </module>
+        <module name="ParameterNumber">
+            <property name="severity" value="${simply.metrics}" default="info"/>
+            <property name="max" value="${simply.max_parameters}" default="5"/>
+        </module>
+        <module name="NestedIfDepth">
+            <property name="severity" value="${simply.metrics}" default="info"/>
+            <property name="max" value="${simply.if_depth}" default="1"/>
+        </module>
+        <module name="NestedForDepth">
+            <property name="severity" value="${simply.metrics}" default="info"/>
+            <property name="max" value="${simply.loop_depth}" default="1"/>
+        </module>
+        <module name="BooleanExpressionComplexity">
+            <property name="severity" value="${simply.metrics}" default="info"/>
+            <property name="max" value="${simply.boolean_operators}" default="3"/>
+            <property name="tokens" value="LAND,LOR"/>
+        </module>
+        <module name="CyclomaticComplexity">
+            <property name="severity" value="${simply.metrics}" default="info"/>
+            <property name="max" value="${simply.cyclomatic}" default="10"/>
+        </module>
+        <module name="LambdaBodyLength">
+            <property name="severity" value="${simply.metrics}" default="info"/>
+            <property name="max" value="${simply.lambda_lines}" default="15"/>
+        </module>
         <!-- Preserve the former profile for comparisons with earlier reviews. -->
         <module name="RedundantImport">
             <property name="severity" value="${simply.legacy}" default="ignore"/>

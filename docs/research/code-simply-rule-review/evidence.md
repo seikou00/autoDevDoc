@@ -1,5 +1,7 @@
 # 附件 B　规则验证与适用边界
 
+> 本文记录 577f721 的实验与当时的选择。当前规则和计数方式见[运行方案](./README.md)，历史数据不能直接代表当前版本。
+
 [评估结论和规则分工](./README.md)　·　[84 项原规则](./checkstyle.md)
 
 ## 1　方法
@@ -118,7 +120,7 @@
 
 ## 6　复核入口与限制
 
-- [核心回归用例](../../../tests/test_core_review.py)覆盖七个阈值、混合嵌套、无方法体契约、Java 主检及补充证据、SFC 定位、插件缺失和前端增量范围。执行 `python3 -m unittest discover -s tests -v`。前端集成用例需要事先指定可信的 `CODE_SIMPLY_NODE_MODULES`。
+- [核心回归用例](../../../tests/test_core_review.py)覆盖七个阈值、混合嵌套、无方法体契约、Java 主检及其覆盖边界、SFC 定位、插件缺失和前端增量范围。执行 `python3 -m unittest discover -s tests -v`。前端集成用例需要事先指定可信的 `CODE_SIMPLY_NODE_MODULES`。
 - [PMD 旧规则用例](../../../tests/test_pmd_rules.py)保留 23 条原始规则逐条阳性断言。[工作流用例](../../../tests/test_workflow.py)保留兼容模式的抑制、错误隔离、结果完整性与复查。离线包运行 `doctor` 验证两个 Java 工具。所有源代码样本均在独立工作区分析，无需将实验材料或前端依赖复制进技能。
 - 对照试验的一次性生成器、原 XML 和外部项目源码未入库。仓库中的测试覆盖关键验收条件，不能单靠它们逐字复现所有样本、Token 或耗时数字。公开来源、取样条件和测量口径列于上文。
 - 规则行为参照 [PMD 7.17.0 最佳实践](https://docs.pmd-code.org/pmd-doc-7.17.0/pmd_rules_java_bestpractices.html)、[易错代码](https://docs.pmd-code.org/pmd-doc-7.17.0/pmd_rules_java_errorprone.html)、[设计规则](https://docs.pmd-code.org/pmd-doc-7.17.0/pmd_rules_java_design.html)、[Vue 插件规则](https://eslint.vuejs.org/rules/)、[React Hooks 规则](https://react.dev/reference/eslint-plugin-react-hooks/lints/rules-of-hooks)。PMD 的实际签名匹配与可用性另核对了随包 JAR 内的分类规则说明和 XPath。

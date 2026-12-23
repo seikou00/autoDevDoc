@@ -2,19 +2,19 @@
 
 [原 XML 逐项清单](./checkstyle.md)　·　[实验方法、样本和结果](./evidence.md)
 
-**默认核心审查启用 8 个 Checkstyle 检查和 5 个 PMD 检查。** 前端按改动文件加载 ESLint 及对应插件。七个复杂度指标只定位值得阅读的方法。AI 只处理需要调用方、生命周期或业务契约才能确认的风险。
+**默认核心审查启用 15 个 Checkstyle 检查（8 项通用规则、7 项复杂度提示）和 5 个 PMD 检查。** 前端按改动文件加载 ESLint 及对应插件。七个复杂度指标只定位值得阅读的方法。AI 只处理需要调用方、生命周期或业务契约才能确认的风险。
 
-[技能入口](../../../SKILL.md)的 `review start` 默认使用 `core`，`--after` 继承基线。单独运行结构扫描时用 `scan --profile core`，不启动 Java 或 Node 进程。独立 `scan` 未指定参数时保持兼容输出。
+[技能入口](../../../SKILL.md)的 `review start` 默认使用 `core`，`--after` 继承基线。独立 `scan` 同样默认使用核心配置，按文件类型调用 Java 或 Node 工具。原结构扫描可用 `scan --profile legacy`。升级后重新建立审查基线。
 
 **迁移影响。** 核心模式不再运行旧版专属的 BigDecimal、资源、并发和安全等检查。需要这些信号时用 `review start --profile legacy` 选择原 [Checkstyle 9 项](../../../tools/java/checkstyle.xml)和 [PMD 23 项](../../../tools/java/pmd.xml)。两种模式不能直接比较告警总数。标准版的前端检查需有本地工具，Java 专用离线版无需 Node。详见[运行说明](../../../references/diagnostics.md)。
 
 | 原 XML 的 84 个检查实例 | 数量 | 处理 |
 |---|---:|---|
 | 保留 | 6 | 缺大括号、未使用导入、双括号初始化、贯穿、表达式内赋值、未使用局部变量 |
-| 调整 | 12 | 空捕获和循环变量收窄条件，字符串比较和两条输出正则转 PMD，七项度量转 Tree-sitter |
+| 调整 | 12 | 空捕获和循环变量收窄条件，字符串比较和两条输出正则转 PMD，七项度量由 Checkstyle 执行 |
 | Remove | 66 | 移出格式、命名偏好、机械数量和其他低收益、重复或范围外检查。纯格式由 Spotless、Prettier 负责 |
 
-**选型依据。** 在 19 个 Java 目标样本中，原 XML 命中 15 个，核心 Java 工具命中 17 个。另外 2 个由结构分析给出 Review 线索。20 个正常或合理边界样本中，产生候选的从 8 个降到 4 个。前端收窄规则后，19 个正常或边界样本中被标记的从 8 个降到 2 个，代价是额外漏掉一个有双层括号的条件赋值。选用这些设置是对低噪声的取舍。数据来自小规模定向测试，详见[实验记录](./evidence.md)。
+**历史选型实验（577f721）。** 在 19 个 Java 目标样本中，原 XML 命中 15 个，核心 Java 工具命中 17 个。另外 2 个当时由结构分析给出 Review 线索，当前版本已移除该补充检测。20 个正常或合理边界样本中，产生候选的从 8 个降到 4 个。前端收窄规则后，19 个正常或边界样本中被标记的从 8 个降到 2 个，代价是额外漏掉一个有双层括号的条件赋值。选用这些设置是对低噪声的取舍。数据来自小规模定向测试，详见[实验记录](./evidence.md)。
 
 ## 1　级别与证据
 
@@ -25,7 +25,7 @@
 | Review | 工具只能给线索。需要检查上下文，无法确认时说明缺口，不推断业务缺陷 |
 | Remove | 不作为本次独立检查，不为它另起工具进程或发送上下文 |
 
-工具严重性与审查级别分离。[Java 结果解析器](../../../code-simply/scripts/review_java.py)将非 warning 的 Checkstyle 事件归入检查缺口。原 XML 全局使用 error，照搬会导致真实违规进入错误通道。保留适配器现有的 warning 输入语义，审查层再按证据定级。
+[Checkstyle 配置](../../../tools/java/checkstyle.xml)中，warning 用于常规检查，info 用于复杂度提示，error 留给工具和解析错误。[PMD 核心配置](../../../tools/java/pmd-core.xml)直接引用内置规则。[ESLint 配置](../../../tools/eslint.json)按通用规则、复杂度、React 和 Vue 分组。调整默认值时修改配置，使用打包脚本重新生成分发包。
 
 ## 2　Java 通用规则
 
@@ -41,7 +41,7 @@
 | 未使用导入 | Checkstyle `UnusedImports` | Warning | 保留 Javadoc 引用。星号、同名及静态重载不做未经验证的删除 |
 | 未使用局部变量 | Checkstyle `UnusedLocalVariable` | Warning | 声明后未读。不能顺带删除有副作用的初始化、异常触发或资源管理。9.3 对模式变量有缺口 |
 
-字符串主检需要类型证据。核心模式中，Tree-sitter 仅为“方法结果与字面量比较”补 Review 线索，同一表达式若已有 PMD 命中则只保留 PMD。静态工具不能证明驻留意图，PMD 的字符串与控制台输出信号先交 Review，经核实后再按表定级。PMD 失败单列缺口。原 `StringLiteralEquality` 留在兼容模式。
+字符串主检需要类型证据。外部方法返回类型无法解析时，由审查者核对方法结果和字符串字面量的比较。静态工具不能证明驻留意图，PMD 的字符串与控制台输出信号先交 Review，经核实后再按表定级。PMD 失败单列缺口。原 `StringLiteralEquality` 留在兼容模式。
 
 ## 3　Spring 只审四项
 
@@ -95,30 +95,29 @@
 | computed 异步操作 | `vue/no-async-in-computed-properties` | Error | 计算属性 getter 内 async、await 或已知异步操作。同一 getter 的多个异步证据只报一次 |
 | computed 无有效返回 | `vue/return-in-computed-property` | Error | 明显漏返回或裸 return。显式 undefined 和领域上无效的值还需核对契约 |
 | v-for 缺 key | `vue/require-v-for-key`、`vue/valid-v-for` | Warning | 前者负责普通元素，后者只取组件缺 key 的 requireKey 诊断。遵循项目的 Vue 版本和 template 放置规则 |
-| key 身份不稳定 | Vue 模板 AST、AI Review | Review | 模板解析器定位迭代别名作 key 的情形。核对列表是否重排、是否用稳定的对象属性名和同级唯一性 |
+| key 身份不稳定 | AI Review | Review | 阅读模板，检查迭代序号作 key 的情形。核对列表是否重排、是否用稳定的对象属性名和同级唯一性 |
 | 响应性丢失 | `vue/no-setup-props-reactivity-loss`、`vue/no-ref-object-reactivity-loss` | Review | 区分需要持续同步与有意快照。Vue 3.5 的同一 script setup 内响应式 defineProps 解构需按编译语义核对 |
 | watch 反馈或重复执行 | AI Review | Review | 看源、回写、收敛条件、immediate 及是否已有初次请求。相同写入不一定触发循环 |
 | 卸载清理 | AI Review | Review | 关注外部监听、定时器、异步创建的 watch 等。同步绑定到组件作用域且自动停止的观察器无需额外清理 |
 
 ## 7　复杂度与增量执行
 
-七项均由 [Tree-sitter 结构扫描](../../../scripts/core_metrics.py)计算。**严格超过上限才提示 Review**，同一个可执行单元合并为一条。各级回调重新计数。业务逻辑清晰、有意的提前返回和卫语句均可保留。
+Java 由 Checkstyle 检查，前端由 ESLint 检查。只把超限当成复核线索。核心模式下 Tree-sitter 为这两类源码提供方法位置和解析缺口，不再另算一遍。覆盖率工具的复杂度数据仅保留为辅助证据。
 
-| 指标 | 初始上限 | 计数口径 |
-|---|---:|---|
-| 函数或方法有效行 | 40 | 方法体有代码的行，去空行、纯注释、纯大括号和纯分号，排除嵌套函数。构造器同样计量 |
-| 参数 | 5 | 声明参数，解构或可变参数算一个。回调固定签名、依赖注入构造器结合契约复核 |
-| if 嵌套 | 2 | 最外层为 1，else-if 链不额外加深 |
-| 循环嵌套 | 2 | 混合计算 for、增强 for、for-in/of、while、do。与 if 分开 |
-| 布尔复杂度 | 3 | 单个逻辑表达式的短路与、或运算符数。括号内连续逻辑一起算，不把位运算当作布尔 |
-| 圈复杂度 | 10 | 基数 1，加每个 if、循环、catch、三元、非 default 的 case 和短路与或。覆盖率工具的 CC 供原有 CRAP 使用，不再次触发阈值 |
-| Lambda、箭头函数有效行 | 15 | 替代普通行数上限，不再重复报 40 行 |
+| 指标 | Checkstyle 9.3 | ESLint 9 |
+|---|---|---|
+| 行数 | MethodLength 40，包含花括号，跳过空行与单行 // 注释，块注释计入 | max-lines-per-function 40，跳过空行和纯注释行 |
+| 参数 | ParameterNumber 5 | max-params 5 |
+| 嵌套 | NestedIfDepth、NestedForDepth 各允许两层，XML 从零计数。混合 while 和 do 循环需另行复核 | max-depth 2，按混合层级计算 |
+| 布尔表达式 | BooleanExpressionComplexity 3，仅逻辑与、或 | 无单独上限 |
+| 圈复杂度 | CyclomaticComplexity 10 | complexity 10 |
+| Lambda | LambdaBodyLength 15，按方法体跨度 | 箭头函数沿用普通函数行数上限 |
 
 **范围与成本。** 沿用 Git 变更、`--base`、`--paths` 和 `--include` 选择文件。按完整文件解析以保留作用域和跨行引用。相邻和 `--related` 文件可用于相似度参照，不因参照而启动额外的 Java、ESLint 检查。工具处理到文件级，归因新增问题时再核对 diff，避免把同文件历史存量当成回归。每轮每种分析器批量处理，前端按需加载插件，Java 专用离线包不依赖 Node。格式化差异单列。
 
 **去重顺序。**
 
 1. 主检唯一。贯穿、内嵌赋值和未使用局部变量交 Checkstyle，核心不再叠加 PMD 同类规则。未使用导入、空捕获不再由 Tree-sitter 重复发出。JS 绑定交 ESLint，Vue 模板交插件。
-2. 结构补充只保留缺失证据。PMD 和方法结果字符串比较按文件、起始行及统一后的 UTF-16 列对齐。不同表达式即使同一行也保留。Vue 异步告警按 getter 归并。复杂度按函数合并。
+2. 保留工具报告的规则名和位置。Vue 异步告警按 getter 归并。不同复杂度规则分别保留证据，审查时按实际修复合并。
 3. 语义层按能否用同一个修复解决来合并。保留所有受影响位置，区别同一行的不同根因。相同异常在两个边界被记录只提一次。丢失原因和泄露敏感值若需不同修复则分列。审查者核实后再定级，不把静态信号数量当缺陷数。
 4. 审查上下文按角色和批次分发，保留证据而不在提示中复制整份 XML、插件输出或源码。无工具时展示 SKIPPED、BLOCKED 或 PARTIAL 及原因，不能把零信号当作检查通过。

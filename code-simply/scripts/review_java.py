@@ -13,14 +13,9 @@ from review_parsers import JAVA_ONLY
 
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools/java"
-CORE_PMD = ",".join("category/java/" + rule for rule in (
-    "errorprone.xml/UseEqualsToCompareStrings",
-    "bestpractices.xml/PreserveStackTrace",
-    "design.xml/AvoidRethrowingException",
-    "bestpractices.xml/AvoidPrintStackTrace",
-    "bestpractices.xml/SystemPrintln",
-))
-LEGACY_CHECKSTYLE = ["-Dsimply.core=ignore", "-Dsimply.legacy=warning", "-Dsimply.catch=.*"]
+# Preserve the former Java profile without duplicating the shared checks.
+LEGACY_CHECKSTYLE = ["-Dsimply.core=ignore", "-Dsimply.metrics=ignore",
+                     "-Dsimply.legacy=warning", "-Dsimply.catch=.*"]
 COMMANDS = {
     "checkstyle": ["com.puppycrawl.tools.checkstyle.Main", "-c", "checkstyle.xml", "-f", "xml", "src"],
     "pmd": ["net.sourceforge.pmd.cli.PmdCli", "check", "--no-cache", "--no-progress",
@@ -63,13 +58,14 @@ def checkstyle(output, paths):
         seen.add(name)
         for node in file.findall("error"):
             row = node.attrib
-            # The profile emits warnings only. Errors include parser exceptions.
-            if row["severity"] != "warning":
+            # Checkstyle reports parse failures through the error channel.
+            if row["severity"] not in ("info", "warning"):
                 gaps.append({"file": name, "reason": "checkstyle: " + row["message"].splitlines()[0]})
                 continue
             rule = row["source"].split(".")[-1].removesuffix("Check")
             findings.append({"file": name, "line": int(row["line"]), "column": int(row.get("column", 1)),
-                             "rule": rule, "message": row["message"]})
+                             "rule": rule, "message": row["message"],
+                             "level": "Review" if row["severity"] == "info" else "Warning"})
     for name in sorted(set(paths.values()) - seen):
         gaps.append({"file": name, "reason": "checkstyle: missing file report"})
     return report.attrib["version"], findings, gaps
@@ -88,28 +84,36 @@ def pmd(output, paths, folder):
             for row in file["violations"]:
                 item = {"file": name, "line": row["beginline"], "column": row["begincolumn"],
                         "rule": row["rule"], "message": row["description"]}
+                if row["rule"] in ("SystemPrintln", "UseEqualsToCompareStrings") or section == "suppressedViolations":
+                    item["level"] = "Review"
+                else:
+                    item["level"] = "Error" if row["rule"] == "PreserveStackTrace" else "Warning"
                 if section == "suppressedViolations":
                     item["suppressed"] = row["suppressiontype"]
                 findings.append(item)
     return report["pmdVersion"], findings, gaps
 
 
-def analyze(tool, files, work, profile="core"):
+def analyze(tool, files, work, profile="core", limits=None):
     binary = java()
     if not binary:
         raise ValueError("Java runtime missing. Set JAVA_HOME or add Java to PATH.")
     classpath = os.pathsep.join(map(str, libraries(tool)))
-    rules = TOOLS / (tool + ".xml")
-    options = COMMANDS[tool].copy()
-    jvm = LEGACY_CHECKSTYLE if tool == "checkstyle" and profile == "legacy" else []
-    builtin = tool == "pmd" and profile == "core"
-    if builtin:
-        options[options.index("-R") + 1] = CORE_PMD
-    rule_data = CORE_PMD.encode() if builtin else rules.read_bytes()
+    config = "pmd-core.xml" if tool == "pmd" and profile == "core" else tool + ".xml"
+    rule_data = (TOOLS / config).read_bytes()
+    jvm = []
+    if tool == "checkstyle":
+        if profile == "legacy":
+            jvm = LEGACY_CHECKSTYLE
+        else:
+            for key, value in sorted((limits or {}).items()):
+                # CLI counts the outermost statement as one.
+                if key in ("if_depth", "loop_depth"):
+                    value -= 1
+                jvm.append(f"-Dsimply.{key}={value}")
     with TemporaryDirectory(dir=work) as tmp:
         folder = Path(tmp)
-        if not builtin:
-            (folder / rules.name).write_bytes(rule_data)
+        (folder / (tool + ".xml")).write_bytes(rule_data)
         # Neither a project classpath nor a project ruleset is loaded. A short directory
         # argument also avoids shell limits and PMD's comma-separated path syntax.
         paths = {}
@@ -120,7 +124,7 @@ def analyze(tool, files, work, profile="core"):
             path.write_bytes(source.read_bytes().removeprefix(b"\xef\xbb\xbf"))
             paths[path] = name
         command = [binary, "-Dfile.encoding=UTF-8", "-Duser.language=en", *jvm, "-cp", classpath,
-                   *options]
+                   *COMMANDS[tool]]
         result = subprocess.run(command, cwd=folder, capture_output=True, timeout=120)
         if not result.stdout or (tool == "pmd" and result.returncode not in (0, 5)):
             raise ValueError(f"{tool} exited {result.returncode}: " + result.stderr.decode(errors="replace")[:500])
@@ -130,12 +134,6 @@ def analyze(tool, files, work, profile="core"):
             version, findings, gaps = pmd(result.stdout, paths, folder)
         if result.returncode and not gaps:
             raise ValueError(f"Unexpected {tool} exit {result.returncode}")
-        for finding in findings:
-            rule = finding["rule"]
-            if finding.get("suppressed") or rule in ("SystemPrintln", "UseEqualsToCompareStrings"):
-                finding["level"] = "Review"
-            else:
-                finding["level"] = "Error" if rule == "PreserveStackTrace" else "Warning"
         return {"version": version, "profile": profile,
                 "rules_sha256": hashlib.sha256(rule_data + " ".join(jvm).encode()).hexdigest(),
                 "files": len(files), "findings": findings, "gaps": gaps,

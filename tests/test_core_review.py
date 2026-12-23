@@ -16,14 +16,14 @@ def example(language, metric, value):
     java = language == "java"
     args = "int a" if java else "a"
     if metric == "effective_lines":
-        code = "\n".join(["a++;"] * value)
+        code = "\n".join(["a++;"] * (value - 2))
     elif metric == "max_parameters":
         args = ", ".join(("int " if java else "") + f"x{i}" for i in range(value))
         code = "return;"
     elif metric == "if_depth":
         code = "if (a > 0) {" * value + "a++;" + "}" * value
     elif metric == "loop_depth":
-        code = "".join("while (a > 0) {" if i % 2 else "for (; a > 1;) {" for i in range(value))
+        code = "for (; a > 1;) {" * value
         code += "a--;" + "}" * value
     elif metric == "boolean_operators":
         code = "if (" + " && ".join(["a > 0"] * (value + 1)) + ") { a++; }"
@@ -31,9 +31,9 @@ def example(language, metric, value):
         code = "if (a > 0) { return; }\n" * (value - 1)
     else:
         code = ("Runnable task = () -> {" if java else "const task = () => {")
-        code += "\n" + "\n".join(["run();"] * value) + "\n};"
+        code += "\n" + "\n".join(["run();"] * (value - 2)) + "\n};"
     prefix = "class Sample { void f(" if java else "function f("
-    return prefix + args + ") {\n/* note */\n\n" + code + "\n}" + ("}" if java else "")
+    return prefix + args + ") {\n// note\n\n" + code + "\n}" + ("}" if java else "")
 
 
 class CoreReview(unittest.TestCase):
@@ -53,44 +53,94 @@ class CoreReview(unittest.TestCase):
         self.assertEqual(run.returncode, code, run.stderr + run.stdout)
         return json.loads(run.stdout)
 
-    def start(self, *paths, env=None):
+    def start(self, *paths, env=None, options=()):
         return self.cli("review", "start", "--goal", "Check behavior", "--work", self.work,
-                        "--scan-only", "Source only", "--paths", *paths, env=env)
+                        "--scan-only", "Source only", *options, "--paths", *paths, env=env)
 
     def read(self, name):
         return json.loads((self.work / name).read_text(encoding="utf-8"))
 
-    def test_all_boundaries_are_exclusive(self):
-        limits = dict(effective_lines=40, max_parameters=5, if_depth=2, loop_depth=2,
-                      boolean_operators=3, cyclomatic=10, lambda_lines=15)
-        expected = {}
-        for lang in ("java", "js"):
-            for metric, limit in limits.items():
-                for n in (limit - 1, limit, limit + 1):
-                    filename = f"{metric}{n}.{lang}"
-                    self.fixture(filename, example(lang, metric, n))
-                    if n > limit:
-                        expected[filename] = {metric: n}
-        report = self.cli("scan", "--profile", "core", ".")
-        self.assertEqual(report["summary"]["files"], 42)
-        self.assertEqual(len(report["findings"]), len(expected))
-        self.assertEqual({f["file"]: f["exceeded"] for f in report["findings"]}, expected)
-        self.assertTrue(all(f["level"] == "Review" for f in report["findings"]))
+    def verify_boundaries(self, lang, tool, limits):
+        expected = []
+        for metric, (rule, limit) in limits.items():
+            for n in (limit - 1, limit, limit + 1):
+                filename = f"{metric}{n}.{lang}"
+                self.fixture(filename, example(lang, metric, n))
+                if n > limit:
+                    expected.append((filename, rule))
+        report = self.cli("scan", ".")
+        self.assertEqual(report["profile"], "core")
+        self.assertEqual(report["summary"]["files"], 3 * len(limits))
+        rows = [r for r in report["findings"] if r["rule"] in {v[0] for v in limits.values()}]
+        self.assertCountEqual([(r["file"], r["rule"]) for r in rows], expected)
+        self.assertTrue(all(r["level"] == "Review" and r["check"] == tool for r in rows))
+        self.assertTrue(all("cyclomatic" not in row for f in report["files"] for row in f["methods"]))
 
-    def test_callable_ownership_and_grouping(self):
-        self.fixture("Price.js", """function price(a,b,c,d,e,f) {
+    def test_checkstyle_boundaries(self):
+        self.verify_boundaries("java", "checkstyle", {
+            "effective_lines": ("MethodLength", 40), "max_parameters": ("ParameterNumber", 5),
+            "if_depth": ("NestedIfDepth", 2), "loop_depth": ("NestedForDepth", 2),
+            "boolean_operators": ("BooleanExpressionComplexity", 3),
+            "cyclomatic": ("CyclomaticComplexity", 10), "lambda_lines": ("LambdaBodyLength", 15)})
+
+    @unittest.skipUnless(os.environ.get("CODE_SIMPLY_NODE_MODULES"), "requires local ESLint")
+    def test_eslint_boundaries(self):
+        self.verify_boundaries("js", "eslint", {
+            "effective_lines": ("max-lines-per-function", 40), "max_parameters": ("max-params", 5),
+            "if_depth": ("max-depth", 2), "cyclomatic": ("complexity", 10)})
+
+    @unittest.skipUnless(os.environ.get("CODE_SIMPLY_NODE_MODULES"), "requires local ESLint")
+    def test_eslint_overrides_and_nested_units(self):
+        self.fixture("Price.js", """export function price(a,b,c,d,e,f) {
   if (a) return b;
   else if (c) return d;
   else if (e) return f;
   const fee = x => { if (x && (b || c) && (d || e)) return x; };
   return fee(a);
 }""")
-        result = self.cli("scan", "--profile", "core", "--cyclomatic", "3", "Price.js")
-        outer, inner = result["files"][0]["methods"]
-        self.assertEqual((outer["if_depth"], outer["cyclomatic"], outer["boolean_operators"]), (1, 4, 0))
-        self.assertEqual((inner["if_depth"], inner["cyclomatic"], inner["boolean_operators"]), (1, 6, 4))
-        self.assertEqual([x["exceeded"] for x in result["findings"]],
-                         [{"max_parameters": 6, "cyclomatic": 4}, {"boolean_operators": 4, "cyclomatic": 6}])
+        self.start("Price.js", options=("--cyclomatic", "3", "--parameters", "6"))
+        result = self.read("metrics.json")
+        outer, inner = result["scan"]["files"][0]["methods"]
+        self.assertEqual((outer["name"], inner["name"]), ("price", "price.fee"))
+        rows = self.read("inventory.json")["candidates"]["complexity"].values()
+        self.assertCountEqual([(r["check"], r["rule"], r["line"]) for r in rows],
+                              [("eslint", "complexity", 1), ("eslint", "complexity", 5)])
+
+    def test_checkstyle_overrides_and_legacy_isolation(self):
+        self.fixture("Sample.java", example("java", "if_depth", 2))
+        self.start("Sample.java", options=("--if-depth", "1", "--cyclomatic", "2"))
+        metrics = self.read("metrics.json")
+        self.assertEqual(metrics["scan"]["findings"], [])
+        rows = self.read("inventory.json")["candidates"]["complexity"].values()
+        self.assertCountEqual([r["rule"] for r in rows], ["NestedIfDepth", "CyclomaticComplexity"])
+        self.assertTrue(all(r["level"] == "Review" for r in rows))
+        self.work = self.work.parent / "legacy"
+        self.fixture("Sample.java", example("java", "if_depth", 3))
+        self.start("Sample.java", options=("--profile", "legacy"))
+        self.assertEqual(self.read("metrics.json")["java"]["checkstyle"]["findings"], [])
+
+    def test_no_python_replacement_for_mixed_loops_or_bitwise_operations(self):
+        self.fixture("Sample.java", """class Sample {
+    void f(int a) {
+        for (;;) { while (a > 0) { do { a--; } while (a > 1); } }
+    }
+    int bits(int n) { return n & 1 | 2 ^ 3 | 4; }
+}""")
+        result = self.cli("scan", "Sample.java")
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(result["java_checks"]["checkstyle"]["status"], "SCANNED")
+
+    def test_checkstyle_counts_block_comments_and_requires_braces(self):
+        self.fixture("Block.java", example("java", "effective_lines", 40).replace("// note", "/* note */"))
+        self.fixture("Control.java", """class Control { void f(int n) {
+            if (n < 0) return;
+            for (int i = 0; i < n; i++) n--;
+            while (n > 0) n--;
+            do n++; while (n < 1);
+        }}""")
+        rows = self.cli("scan", ".")["findings"]
+        self.assertCountEqual([(r["file"], r["rule"]) for r in rows],
+                              [("Block.java", "MethodLength")] + [("Control.java", "NeedBraces")] * 4)
 
     def test_bodyless_contracts_keep_their_review_unit_without_a_fictitious_cc(self):
         self.fixture("Store.java", "interface Store { void put(int a, int b, int c, int d, int e, int f); }")
@@ -98,9 +148,9 @@ class CoreReview(unittest.TestCase):
         method, = result["files"][0]["methods"]
         self.assertEqual(method["name"], "Store.put")
         self.assertNotIn("cyclomatic", method)
-        self.assertEqual(result["findings"][0]["exceeded"], {"max_parameters": 6})
+        self.assertEqual(result["findings"][0]["rule"], "ParameterNumber")
 
-    def test_java_owners_and_semantic_fallback(self):
+    def test_java_owners_without_python_fallback(self):
         self.fixture("Price.java", """import java.util.List;
 class Price {
     boolean match(String a, String b) {
@@ -140,8 +190,8 @@ class Price {
         rows = [r for group in self.read("inventory.json")["candidates"].values() for r in group.values()]
         self.assertEqual({r["file"] for r in rows}, {"Price.java"})
         self.assertEqual(sum(r.get("rule") == "UseEqualsToCompareStrings" for r in rows), 2)
-        self.assertEqual(sum(r["check"] == "string_result_comparison" for r in rows), 1)
-        self.assertEqual(sum(r["check"] == "stack_trace_overload" for r in rows), 1)
+        self.assertEqual(data["scan"]["findings"], [])
+        self.assertTrue({r["check"] for r in rows} <= {"checkstyle", "pmd", "mutation", "duplicate"})
         self.assertEqual(sum(r.get("rule") == "EmptyCatchBlock" for r in rows), 1)
         self.assertNotIn("magic_number", {r["check"] for r in rows})
         prompt = (self.work / "prompts/test_effectiveness.md").read_text(encoding="utf-8")
@@ -154,15 +204,20 @@ class Price {
         self.fixture("Typed.vue", '<script lang="ts">const x: number = 1</script>')
         result = self.cli("scan", "--profile", "core", ".", code=1)
         self.assertEqual(result["files"][0]["methods"][0]["line"], 3)
-        self.assertEqual([gap["file"] for gap in result["gaps"]], ["Typed.vue"])
+        self.assertIn("Typed.vue", [gap["file"] for gap in result["gaps"]])
+        self.assertTrue(all(g["file"] in ("Typed.vue", "eslint") for g in result["gaps"]))
 
     def test_missing_explicit_eslint_tools_record_a_gap(self):
-        self.fixture("Fee.js", "export const fee = n => n * 3")
+        self.fixture("Fee.js", "export function fee(a,b,c,d,e,f) { return a+b+c+d+e+f }")
         env = dict(os.environ, CODE_SIMPLY_NODE_MODULES=str(self.project / "absent"))
         run = self.start("Fee.js", env=env)
         self.assertEqual(run["web_checks"]["status"], "BLOCKED")
         self.assertEqual([gap["file"] for gap in run["gaps"]], ["eslint"])
         self.assertEqual(self.read("metrics.json")["scan"]["summary"]["methods"], 1)
+        self.assertFalse(self.read("inventory.json")["candidates"]["complexity"])
+        report = self.cli("scan", "Fee.js", code=1, env=env)
+        self.assertEqual(report["web_checks"]["status"], "BLOCKED")
+        self.assertFalse(report["findings"])
 
     @unittest.skipUnless(os.environ.get("CODE_SIMPLY_NODE_MODULES"), "requires trusted local ESLint plugins")
     def test_web_plugins_and_incremental_scope(self):
@@ -179,7 +234,7 @@ export function View({enabled}) { if (enabled) useState(1); return null }""")
         self.assertFalse(run["gaps"])
         rows = self.read("metrics.json")["web"]["findings"]
         self.assertCountEqual([r["rule"] for r in rows], [
-            "no-undef", "react-hooks/rules-of-hooks", "vue/no-async-in-computed-properties", "v-for-index-key"])
+            "no-undef", "react-hooks/rules-of-hooks", "vue/no-async-in-computed-properties"])
         self.assertEqual(sum(row["check"] == "eslint" for row in
-                             self.read("inventory.json")["candidates"]["test_effectiveness"].values()), 4)
+                             self.read("inventory.json")["candidates"]["test_effectiveness"].values()), 3)
         self.assertIn("For React", (self.work / "prompts/test_effectiveness.md").read_text(encoding="utf-8"))

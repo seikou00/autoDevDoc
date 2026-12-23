@@ -47,7 +47,7 @@ def main():
         "references/diagnostics.md",
         "scripts/run.py", "scripts/requirements.txt", "scripts/review_parsers.py", "scripts/review_java.py", "scripts/review_web.py",
         "scripts/spotless.py", "tools/java/spotless.xml", "tools/java/cmbcodestyle.eclipse.xml",
-        "scripts/scan.py", "scripts/structure.py", "scripts/core_metrics.py",
+        "scripts/scan.py", "scripts/structure.py", "tools/java/pmd-core.xml",
         "scripts/check_review.py", "scripts/orchestrator.py", "scripts/measure.py",
         "scripts/review_batches.py", "scripts/review_record.py", "scripts/test_capability.py", "tools/SOURCES.md", "LICENSE",
     )]
@@ -76,7 +76,8 @@ def main():
                 parser.error(f"Missing Windows x86 wheel for {pin}: {wheel}")
             wheels.append(wheel)
     else:
-        files.extend([ROOT / "scripts/requirements-multi.txt", ROOT / "scripts/review_web.cjs"])
+        files.extend([ROOT / "scripts/requirements-multi.txt", ROOT / "scripts/review_web.cjs",
+                      ROOT / "tools/eslint.json"])
     with NamedTemporaryFile(delete=False, dir=output.parent) as tmp:
         archive = Path(tmp.name)
     try:

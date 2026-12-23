@@ -14,33 +14,9 @@ function load(name) {
 const { Linter } = load('eslint')
 const globals = load('globals')
 const linter = new Linter({ configType: 'flat' })
-const errorRules = new Set(['no-undef', 'no-unreachable', 'react-hooks/rules-of-hooks',
-  'react/no-direct-mutation-state', 'vue/no-mutating-props', 'vue/return-in-computed-property',
-  'vue/no-async-in-computed-properties'])
+const { config: profile, sources } = JSON.parse(fs.readFileSync(0, 'utf8'))
 const reviewRules = new Set(['react/no-array-index-key', 'react-hooks/immutability',
   'vue/no-setup-props-reactivity-loss', 'vue/no-ref-object-reactivity-loss'])
-const baseRules = {
-  'no-undef': 'error',
-  'no-unused-vars': ['warn', { args: 'after-used', argsIgnorePattern: '^_', caughtErrors: 'none' }],
-  'no-cond-assign': ['warn', 'except-parens'],
-  'no-empty': 'warn',
-  'no-fallthrough': 'warn',
-  eqeqeq: ['warn', 'always', { null: 'ignore' }],
-  'no-unreachable': 'error',
-  'no-dupe-else-if': 'warn',
-  'no-self-assign': 'warn',
-  'no-constant-binary-expression': 'warn'
-}
-const reactRules = {
-  react: ['jsx-key', 'no-array-index-key', 'no-direct-mutation-state', 'jsx-uses-vars', 'jsx-uses-react'],
-  'react-hooks': ['rules-of-hooks', 'exhaustive-deps', 'immutability']
-}
-const vueRules = {
-  vue: ['no-mutating-props', 'no-side-effects-in-computed-properties', 'no-async-in-computed-properties',
-    'return-in-computed-property', 'require-v-for-key', 'valid-v-for',
-    'no-setup-props-reactivity-loss', 'no-ref-object-reactivity-loss']
-}
-
 function gap(file, reason) {
   report.gaps.push({ file, reason: 'ESLint: ' + reason.split('\n')[0].slice(0, 240) })
 }
@@ -54,41 +30,25 @@ function config(file, code) {
     globals: commonjs ? globals.node : globals.browser,
     parserOptions: { ecmaFeatures: { jsx: react } }
   }
-  const rules = { ...baseRules }
+  const rules = { ...profile.base, ...profile.complexity }
   const plugins = {}
   if (vue) languageOptions.parser = load('vue-eslint-parser')
-  for (const [name, names] of Object.entries(vue ? vueRules : react ? reactRules : {})) {
+  const framework = vue ? profile.vue : react ? profile.react : {}
+  for (const name of new Set(Object.keys(framework).map(id => id.split('/')[0]))) {
     try {
-      const plugin = plugins[name] = load('eslint-plugin-' + name)
-      for (const key of names) {
-        if (plugin.rules[key]) rules[name + '/' + key] = 'warn'
-        else gap(file, 'unsupported rule ' + name + '/' + key)
-      }
+      plugins[name] = load('eslint-plugin-' + name)
     } catch (error) {
       gap(file, error.message)
       if (name === 'react') delete rules['no-unused-vars'] // JSX bindings need jsx-uses-vars.
     }
   }
-  if (rules['vue/no-mutating-props']) rules['vue/no-mutating-props'] = ['warn', { shallowOnly: true }]
+  for (const [id, options] of Object.entries(framework)) {
+    const [name, key] = id.split('/')
+    if (!plugins[name]) continue
+    if (plugins[name].rules[key]) rules[id] = options
+    else gap(file, 'unsupported rule ' + id)
+  }
   return { files: ['**/*.{js,jsx,mjs,cjs,vue}'], languageOptions, rules, plugins }
-}
-
-function reportIndexKeys(file, source, parser) {
-  if (!source.ast.templateBody) return
-  parser.AST.traverseNodes(source.ast.templateBody, {
-    enterNode(node) {
-      if (node.type !== 'VElement') return
-      const attrs = node.startTag.attributes.filter(a => a.directive)
-      const key = attrs.find(a => a.key.name.name === 'bind' && a.key.argument?.name === 'key')
-      const loop = attrs.find(a => a.key.name.name === 'for')
-      const expr = key?.value?.expression
-      const vars = loop?.value?.expression?.left
-      if (expr?.type !== 'Identifier' || !vars || vars.findIndex(v => v.name === expr.name) < 1) return
-      report.findings.push({ file, line: key.loc.start.line, column: key.loc.start.column + 1,
-        rule: 'v-for-index-key', level: 'Review', message: 'Verify identity after filtering or reordering.' })
-    },
-    leaveNode() {}
-  })
 }
 
 function lint({ file, code }) {
@@ -121,14 +81,15 @@ function lint({ file, code }) {
     }
     const ident = rule === 'no-undef' && m.message.match(/^'([^']+)'/)?.[1]
     const hostGlobal = ident && (Object.hasOwn(globals.node, ident) || Object.hasOwn(globals.browser, ident))
-    const level = hostGlobal || reviewRules.has(rule) ? 'Review' : errorRules.has(rule) ? 'Error' : 'Warning'
+    const complexity = Object.hasOwn(profile.complexity, rule)
+    const level = complexity || hostGlobal || reviewRules.has(rule) ? 'Review' : m.severity === 2 ? 'Error' : 'Warning'
     report.findings.push({ file, line: m.line, column: m.column, rule, level,
+      ...(complexity && { role: 'complexity' }),
       message: m.message.split('\n')[0].slice(0, 240) })
   }
-  if (source && options.languageOptions.parser) reportIndexKeys(file, source, options.languageOptions.parser)
 }
 
-for (const input of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+for (const input of sources) {
   try { lint(input) } catch (error) { gap(input.file, error.message) }
 }
 process.stdout.write(JSON.stringify(report))

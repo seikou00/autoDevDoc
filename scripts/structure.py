@@ -58,10 +58,57 @@ def name_of(node):
     return text(name) or f"<{node.type}@{line(node)}>"
 
 
-def method_record(node):
+def method_span(node):
     owners = [name_of(p) for p in parents(node) if p.type in FUNCTIONS or p.type in {
         "class_declaration", "record_declaration", "interface_declaration", "class_definition",
         "enum_declaration"}]
+    return {"name": ".".join([*reversed(owners), name_of(node)]),
+            "line": line(node), "column": node.start_point[1] + 1, "end": node.end_point[0] + 1}
+
+
+def vue_scripts(root, errors):
+    """Keep the original SFC line and byte coordinates, including inline script blocks."""
+    for node in root.named_children:
+        if node.type != "script_element":
+            continue
+        tag = child(node, {"start_tag"})
+        if not tag:
+            errors.add(line(node))
+            continue
+        attrs = {text(child(a, {"attribute_name"})): text(a).partition("=")[2].strip(" '\"").lower()
+                 for a in tag.named_children if a.type == "attribute"}
+        if "src" in attrs or attrs.get("lang", "js") not in ("js", "javascript", "jsx"):
+            errors.add(line(node))
+            continue
+        body = child(node, {"raw_text"})
+        if body:
+            row, column = body.start_point
+            yield parser_for("javascript").parse(b"\n" * row + b" " * column + body.text).root_node
+
+
+def index_source(path, source, language):
+    """Locate review units only. The native linters own all rule diagnostics."""
+    root = parser_for(language).parse(source.encode("utf-8")).root_node
+    errors = set()
+    methods = []
+    if language == "vue" and root.has_error:
+        errors.add(line(root))
+    for tree in vue_scripts(root, errors) if language == "vue" else [root]:
+        stack = [tree]
+        while stack:
+            node = stack.pop()
+            if node.is_error or node.is_missing:
+                errors.add(line(node))
+            if node.type in FUNCTIONS:
+                methods.append(method_span(node))
+            stack.extend(reversed(node.named_children))
+        if tree.has_error and not errors:
+            errors.add(line(tree))
+    return {"file": path, "language": language, "checks": [], "methods": methods,
+            "parse_errors": sorted(errors)}
+
+
+def method_record(node):
     params = field(node, "parameters")
     if node.type == "compact_constructor_declaration":
         record = next((p for p in parents(node) if p.type == "record_declaration"), None)
@@ -73,11 +120,9 @@ def method_record(node):
     else:
         skip = COMMENTS | {"positional_separator", "keyword_separator", "receiver_parameter"}
         count = sum(p.type not in skip for p in params.named_children)
-    end = node.end_point[0] + 1
-    return {"name": ".".join([*reversed(owners), name_of(node)]),
-            "line": line(node), "column": node.start_point[1] + 1, "end": end, "lines": end - line(node) + 1,
-            "parameters": count, "depth": 0, "try_depth": 0,
-            "depth_path": [], "try_path": []}
+    span = method_span(node)
+    return dict(span, lines=span["end"] - span["line"] + 1, parameters=count,
+                depth=0, try_depth=0, depth_path=[], try_path=[])
 
 
 def enters_control(node):

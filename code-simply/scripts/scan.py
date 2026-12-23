@@ -8,8 +8,10 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
-import core_metrics
+import review_java
+import review_web
 from review_parsers import JAVA_ONLY
 
 GRAMMARS = {
@@ -24,7 +26,10 @@ SKIP = {".git", ".hg", ".svn", "node_modules", "vendor", ".venv", "venv", "__pyc
 LIMITS = {"lines": 60, "parameters": 7, "depth": 3, "try_depth": 2, "string_length": 6, "repeats": 2}
 
 
-ALL_LIMITS = LIMITS | core_metrics.LIMITS
+# These are CLI overrides only. The native defaults live in the tool configs.
+JAVA_LIMITS = ("effective_lines", "max_parameters", "if_depth", "loop_depth",
+               "boolean_operators", "cyclomatic", "lambda_lines")
+ALL_LIMITS = (*LIMITS, *JAVA_LIMITS, "web_depth")
 
 
 def limit_options(parser, default_profile=None):
@@ -34,12 +39,12 @@ def limit_options(parser, default_profile=None):
 
 
 def thresholds(opts):
-    defaults = ALL_LIMITS if opts.profile == "core" else LIMITS
-    values = {key: getattr(opts, key, None) or default for key, default in defaults.items()}
-    if opts.profile == "core":
-        for old, new in (("lines", "effective_lines"), ("parameters", "max_parameters")):
-            if getattr(opts, old, None) and not getattr(opts, new, None):
-                values[new] = values[old]
+    if opts.profile != "core":
+        return {key: getattr(opts, key, None) or default for key, default in LIMITS.items()}
+    values = {key: getattr(opts, key) for key in ALL_LIMITS if getattr(opts, key, None)}
+    for old, new in (("lines", "effective_lines"), ("parameters", "max_parameters")):
+        if old in values:
+            values.setdefault(new, values[old])
     return values
 
 
@@ -56,7 +61,7 @@ def arguments(args):
     parser.add_argument("--changed", action="store_true", help="Include staged, unstaged and untracked files")
     parser.add_argument("--files-from", type=Path, help="UTF-8 list of project-relative paths, one per line")
     parser.add_argument("--output", type=Path, help="Write the report here instead of stdout")
-    limit_options(parser, "legacy")
+    limit_options(parser, "core")
     opts = parser.parse_args(args)
     if not (opts.paths or opts.files_from or opts.changed):
         parser.error("supply paths, --changed or --files-from (use . for the whole project)")
@@ -110,7 +115,7 @@ def collect(opts, gaps):
 
 
 def scan(opts):
-    from structure import analyze
+    from structure import analyze, index_source
 
     limits = thresholds(opts)
     report = {"profile": opts.profile, "thresholds": limits, "files": [], "findings": [], "gaps": []}
@@ -130,9 +135,10 @@ def scan(opts):
             source = raw.decode("utf-8-sig")
             use_core = language == "vue" or (opts.profile == "core" and language in ("java", "javascript"))
             if use_core:
-                record, findings, literals = core_metrics.analyze(name, source, language, core_metrics.LIMITS | limits)
+                record = index_source(name, source, language)
+                findings, literals = [], []
             else:
-                record, findings, literals = analyze(name, source, language, limits)
+                record, findings, literals = analyze(name, source, language, LIMITS | limits)
             record["sha256"] = hashlib.sha256(raw).hexdigest()
         except (OSError, UnicodeError, LookupError, ValueError, ImportError) as error:
             gaps.append({"file": name, "reason": str(error)})
@@ -144,7 +150,7 @@ def scan(opts):
         for value, location in literals:
             strings[value].append(location)
     for value, locations in strings.items():
-        if len(locations) >= limits["repeats"]:
+        if len(locations) >= limits.get("repeats", LIMITS["repeats"]):
             report["findings"].append({"check": "repeated_string", "value": value,
                                        "count": len(locations), "locations": locations})
     report["summary"] = {"files": len(report["files"]),
@@ -153,10 +159,55 @@ def scan(opts):
     return report
 
 
+def native_checks(files, work, profile, limits, run, gaps):
+    """Use the same batched tool invocations for review and standalone scans."""
+    java = {}
+    sources = [name for name in files if Path(name).suffix.lower() == ".java"]
+    if sources:
+        overrides = {key: limits[key] for key in JAVA_LIMITS if key in limits}
+        for tool in review_java.COMMANDS:
+            java[tool] = run(tool, lambda: review_java.analyze(tool, sources, work, profile, overrides))
+            gaps.extend(java[tool].get("gaps", []))
+
+    web = None
+    frontend = [name for name in files if Path(name).suffix.lower() in review_web.EXTENSIONS]
+    if profile == "core" and frontend:
+        web = run("eslint", lambda: review_web.analyze(frontend, limits))
+        gaps.extend(web.get("gaps", []))
+        if web and any(Path(name).suffix.lower() == ".vue" for name in frontend):
+            web["vue_limits"] = "ESLint and inline JS indexing only. No Vue coverage, duplicate pairs or mutations."
+    return java, web
+
+
+def add_tool_findings(report):
+    gaps = report["gaps"]
+
+    def run(name, action):
+        try:
+            return action()
+        except Exception as exc:
+            gaps.append({"file": name, "reason": str(exc)})
+            return {}
+
+    files = [row["file"] for row in report["files"]]
+    with TemporaryDirectory() as work:
+        java, web = native_checks(files, work, "core", report["thresholds"], run, gaps)
+    metrics = {"java": java, "web": web}
+    report["java_checks"] = review_java.summary(metrics)
+    report["web_checks"] = review_web.summary(metrics)
+    if web and web.get("status") == "SKIPPED":
+        gaps.append({"file": "eslint", "reason": web["reason"]})
+    for tool, result in {**java, "eslint": web or {}}.items():
+        report["findings"].extend({"check": tool, **row} for row in result.get("findings", []))
+    report["summary"].update(findings=len(report["findings"]), gaps=len(gaps))
+
+
 def main(args=None):
     opts = arguments(args)
     try:
         report = scan(opts)
+        if opts.profile == "core":
+            add_tool_findings(report)
         data = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
         if opts.output:
             with opts.output.open("x", encoding="utf-8") as stream:

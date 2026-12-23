@@ -12,8 +12,6 @@ import subprocess
 from tempfile import TemporaryDirectory, gettempdir
 import xml.etree.ElementTree as ET
 
-import review_java
-import review_web
 import scan
 from test_capability import discover
 
@@ -283,20 +281,7 @@ def measure(inputs, work, limits, test_command, reason, profile="core"):
                     for path in result.get("unsupported", []) if Path(path).suffix.lower() != ".vue")
         gaps.extend({"file": tool, "reason": warning} for warning in result.get("warnings", []))
 
-    java = {}
-    sources = [name for name in inputs["files"] if Path(name).suffix.lower() == ".java"]
-    if sources:
-        for tool in review_java.COMMANDS:
-            java[tool] = run(tool, lambda: review_java.analyze(tool, sources, work, profile))
-            gaps.extend(java[tool].get("gaps", []))
-
-    web = None
-    frontend = [name for name in inputs["files"] if Path(name).suffix.lower() in review_web.EXTENSIONS]
-    if profile == "core" and frontend:
-        web = run("eslint", lambda: review_web.analyze(frontend))
-        gaps.extend(web.get("gaps", []))
-        if web and any(Path(name).suffix.lower() == ".vue" for name in frontend):
-            web["vue_limits"] = "Script metrics only. No Vue coverage, duplicate pairs or mutations."
+    java, web = scan.native_checks(inputs["files"], work, profile, limits, run, gaps)
     tests = {name for module in modules for name in module["tests"]}
     mutations = run("mutator", lambda: mutation_sites(files, root, tests))
     verification = verify(modules, cc, mutations, work, test_command, reason, gaps)

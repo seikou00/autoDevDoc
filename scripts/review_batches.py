@@ -101,10 +101,6 @@ def measurements(units, role, metrics):
         name = row.get("path") or row["file"]
         matches = methods[name, row["name"]]
         owner = matches[0] if len(matches) == 1 else files[name]
-        # Core methods already carry a structural CC. Keep the raw coverage tool
-        # entry in metrics.json, and only send it when it adds coverage evidence.
-        if "cyclomatic" in units[owner] and "crap" in row and row.get("coverage") is None:
-            continue
         info[owner].append(row)
     return info
 
@@ -117,9 +113,7 @@ def packets(index, role, metrics, limit=UNIT_LIMIT):
 
     def events():
         for key, unit in units.items():
-            if role != "complexity" and "cyclomatic" in unit:
-                unit = {k: unit[k] for k in ("file", "name", "line", "column", "end")}
-            elif role != "complexity":
+            if role != "complexity":
                 unit = {k: v for k, v in unit.items() if not k.endswith("_path")}
             if key in info:
                 unit = dict(unit, measurements=info[key])

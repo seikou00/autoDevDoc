@@ -66,18 +66,13 @@ def inventory(inputs, metrics):
         rows = candidates[role]
         rows[f"C{len(rows)+1}"] = item
 
-    pmd_strings = {(row["file"], row["line"], row["column"])
-                   for row in metrics.get("java", {}).get("pmd", {}).get("findings", [])
-                   if row["rule"] == "UseEqualsToCompareStrings"}
     for item in metrics["scan"].get("findings", []):
         check = item["check"]
-        if check == "string_result_comparison" and (item["file"], item["line"], item["column"]) in pmd_strings:
-            continue
         if check in ("complexity", "lines", "parameters", "depth", "try_depth"):
             role = "complexity"
         elif check in ("todo", "qualified_name"):
             role = "readability"
-        elif check in ("empty_handler", "stack_trace_overload", "string_result_comparison"):
+        elif check == "empty_handler":
             role = "test_effectiveness"
         else:
             role = "maintainability"
@@ -99,10 +94,11 @@ def inventory(inputs, metrics):
             if row is not None:
                 row["confirmation"] = {"tool": tool, **finding}
             else:
-                add(java_role(rule), {"check": tool, **finding})
+                role = "complexity" if tool == "checkstyle" and finding["level"] == "Review" else java_role(rule)
+                add(role, {"check": tool, **finding})
     for finding in (metrics.get("web") or {}).get("findings", []):
         role = "maintainability" if finding["rule"] == "no-unused-vars" else "test_effectiveness"
-        add(role, {"check": "eslint", **finding})
+        add(finding.get("role", role), {"check": "eslint", **finding})
     return {"units": units, "candidates": candidates}
 
 

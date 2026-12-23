@@ -1,5 +1,7 @@
 # 附件 A　Checkstyle 原规则逐项决策
 
+> 本文记录 577f721 的实验与当时的选择。当前规则和计数方式见[运行方案](./README.md)，历史数据不能直接代表当前版本。
+
 [返回评估报告](./README.md)　·　[查看实验记录](./evidence.md)
 
 本次评估的 Checkstyle XML共 278 行，SHA-256 为 `e8e97c9855beedf2d707a9bc7fa20338e07d6b68c0f9737654128ee1515f853d`。按 XML 实例计 **87 个模块，84 个检查，82 种检查名**。两个 RightCurly 和两个 RegexpSingleline 分别列出。保留 6 项，调整 12 项，移除 66 项。调整含 7 项度量迁移、2 项 Checkstyle 行为调整和 3 项 PMD 替代。级别是审查级别。

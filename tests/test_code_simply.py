@@ -49,7 +49,7 @@ class ReviewTests(unittest.TestCase):
         return json.loads(proc.stdout) if proc.stdout else None
 
     def scan(self, *args, code=0):
-        return self.invoke(SCRIPTS / "run.py", "scan", *args, code=code)
+        return self.invoke(SCRIPTS / "run.py", "scan", "--profile", "legacy", *args, code=code)
 
     def test_method_bounds_and_independent_try_depth(self):
         report = self.scan("Download.java", "--lines", "16")
