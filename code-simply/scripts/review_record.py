@@ -122,6 +122,37 @@ def matching_keys(expected, actual, label):
     require(not missing and not extra, f"{label} missing {sorted(missing)}, unexpected {sorted(extra)}")
 
 
+def citation(row, ref):
+    if "citations" in row:
+        return row["citations"][ref]
+    require(len(row["findings"]) == 1, "Provide a separate citation for each finding on this document")
+    return row
+
+
+def validate_knowledge(candidates, result):
+    cited = set()
+    for key, doc in candidates.items():
+        row = result["candidates"][key]
+        require(row["source"] == doc["source"] and row["document"] == doc["document"],
+                f"Changed knowledge source for {key}")
+        if row["status"] != "FINDING":
+            continue
+        lines = doc["text"].splitlines()
+        if "citations" in row:
+            matching_keys(dict.fromkeys(row["findings"]), row["citations"], f"citations for {key}")
+        for ref in row["findings"]:
+            evidence = citation(row, ref)
+            line, quote = evidence.get("line"), evidence.get("quote")
+            require(type(line) is int and doc["line"] <= line <= doc["end"],
+                    f"{key} outside knowledge range")
+            require(isinstance(quote, str) and quote.strip() and quote in lines[line-doc["line"]],
+                    f"{key} quote differs from {doc['source']}:{line}")
+        cited.update(row["findings"])
+    require(cited == result["findings"].keys(), "Each compliance finding needs a knowledge citation")
+    require(any(r["status"] != "NOT_APPLICABLE" for r in result["units"].values()),
+            "Trace the assigned changes even if every document is out of scope")
+
+
 def validate_result(index, role, receipt, result, *, partial=False):
     """A checkpoint can refer to another batch. Merge and submit always check all links."""
     require(result["role"] == role and result["receipt"] == receipt, f"Wrong receipt for {role}")
@@ -178,6 +209,8 @@ def validate_result(index, role, receipt, result, *, partial=False):
                         quote = row["quote"]
                         require(isinstance(quote, str) and quote.strip() and quote in lines[line-1],
                                 f"{key} quote differs from {name}:{line}")
+    if role not in DIMENSIONS:
+        validate_knowledge(index["candidates"][role], result)
     if partial:
         return blocked
     require(linked == findings.keys(), f"Unlinked findings {sorted(findings.keys()-linked)}")
@@ -204,12 +237,16 @@ def decision_findings(index, results):
         for key, row in result["candidates"].items():
             for ref in row["findings"]:
                 findings[f"{role}.{ref}"].setdefault("candidates", []).append(key)
+                if role not in DIMENSIONS:
+                    evidence = citation(row, ref)
+                    findings[f"{role}.{ref}"].setdefault("citations", []).append(
+                        {"source": row["source"], "line": evidence["line"], "quote": evidence["quote"]})
     return findings
 
 
 def selected_evidence(results, role, *ids):
     """Read only validated rows, including passed checks with no finding."""
-    require(role in DIMENSIONS, f"Unknown review role: {role}")
+    require(role in DIMENSIONS or role in results, f"Unknown review role: {role}")
     require(role in results, f"No accepted result for {role}.")
     result = results[role]
     rows = {**result["units"], **result["candidates"]}

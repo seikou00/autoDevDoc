@@ -200,6 +200,9 @@ def expand(packet, reply, role, receipt):
     def add(key, row):
         require(key not in units and key not in candidates, f"Repeated row {key}")
         if key in ids:
+            if role not in DIMENSIONS:
+                doc = packet["candidates"][key]
+                row.update(source=doc["source"], document=doc["document"])
             candidates[key] = row
             return
         require(key in packet["units"], f"Unknown row {key}")
@@ -254,7 +257,7 @@ def expand(packet, reply, role, receipt):
             add(key, dict(row))
     result = dict(role=role, receipt=receipt, units=units, candidates=candidates,
                   findings=reply.get("findings", {}))
-    subset = {"units": packet["units"], "candidates": {role: ids}}
+    subset = {"units": packet["units"], "candidates": {role: ids if role in DIMENSIONS else packet["candidates"]}}
     validate_result(subset, role, receipt, result, partial=True)
     return result
 
@@ -294,7 +297,8 @@ class ReviewBatches:
         packet = load_view(self.folder / f"{number}.json", part)
         load_view(self.context, self.meta["context"])
         paths = {u["file"] for u in packet["units"].values()}
-        paths.update(row["file"] for row in packet["candidates"].values())
+        if self.role in DIMENSIONS:
+            paths.update(row["file"] for row in packet["candidates"].values())
         paths.update(span["file"] for span in packet.get("spans", {}).values())
         for name in paths:
             require(digest(Path(name).read_bytes()) == self.inputs["sha256"][name],

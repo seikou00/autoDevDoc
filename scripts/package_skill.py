@@ -64,7 +64,7 @@ def main():
         "scripts/run.py", "scripts/requirements.txt", "scripts/review_parsers.py", "scripts/review_java.py", "scripts/review_web.py",
         "scripts/spotless.py", "tools/java/spotless.xml", "tools/java/cmbcodestyle.eclipse.xml",
         "scripts/scan.py", "scripts/structure.py", "tools/java/pmd-core.xml",
-        "scripts/check_review.py", "scripts/orchestrator.py", "scripts/measure.py",
+        "scripts/check_review.py", "scripts/orchestrator.py", "scripts/measure.py", "scripts/review_knowledge.py",
         "scripts/review_batches.py", "scripts/review_record.py", "scripts/test_capability.py", "tools/SOURCES.md", "LICENSE",
     )]
     files.append(review_java.TOOLS / "SHA256SUMS")
@@ -73,7 +73,7 @@ def main():
         files.append(review_java.TOOLS / (tool + ".xml"))
         files.extend(review_java.libraries(tool))
     for role in ("common", "complexity", "maintainability", "readability", "test_effectiveness",
-                 "java", "spring", "web"):
+                 "java", "spring", "web", "constraint_compliance"):
         files.append(ROOT / "references" / "prompts" / (role + ".md"))
     for name in ("crapper", "dryer", "mutator"):
         folder = ROOT / "tools" / name

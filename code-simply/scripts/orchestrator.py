@@ -1,4 +1,4 @@
-"""Coordinate a four-dimensional review. Only finish can certify coverage."""
+"""Coordinate four standard reviews and optional scoped constraint reviews."""
 
 import argparse
 import json
@@ -13,6 +13,7 @@ import time
 
 import review_batches
 import review_java
+import review_knowledge
 import review_web
 import scan
 from measure import digest, measure, snapshot
@@ -80,6 +81,12 @@ def command_line(plan, action, role, *args):
 
 
 def render_prompt(plan, role, ticket, shared):
+    invocation = command_line(plan, "receive", role, "--batches", "--ticket", ticket)
+    if role not in DIMENSIONS:
+        return "\n\n".join([
+            f"Review {role} only. Project root = {plan['root']}\nUser goal = {plan['goal']}",
+            prompt_text("constraint_compliance"),
+            "Run this yourself first from the project root.\n" + invocation])
     name = role_name(role)
     lines = [f"Review {name} only. You are the assigned subagent.",
              f"Project root = {plan['root']}\nReview directory = {plan['work']}",
@@ -98,7 +105,6 @@ def render_prompt(plan, role, ticket, shared):
     if plan["after"]:
         lines.append("Check prior_findings against the final code. Consult before.json for specific earlier evidence. Follow extracted helpers and callers.")
     lines.append(shared)
-    invocation = command_line(plan, "receive", role, "--batches", "--ticket", ticket)
     lines.append("Run this yourself first from the project root.\n" + invocation)
     return "\n\n".join(lines)
 
@@ -107,7 +113,7 @@ def prepare_prompts(work, plan, shared):
     folder = work / "prompts"
     folder.mkdir()
     records = {}
-    for role in DIMENSIONS:
+    for role in plan["batches"]:
         ticket = secrets.token_hex(16)
         data = render_prompt(plan, role, ticket, shared).encode("utf-8")
         (folder / f"{role}.md").write_bytes(data)
@@ -124,6 +130,8 @@ def start(args, work):
     previous = {}
     goal = args.goal
     context = args.context or "Inspect the project's rules and relevant tests."
+    knowledge = None
+    budget, inherited = args.knowledge_budget, args.knowledge_inherited
     if args.after:
         before = args.after.resolve()
         prior = protected(before, "manifest.json")
@@ -131,21 +139,34 @@ def start(args, work):
         require(previous["status"] == "COMPLETE" and previous["run"] == prior["run"]
                 and prior["root"] == str(Path.cwd()), "Finish the same project's baseline first.")
         require(not (args.paths or args.base or args.related or args.goal or args.context or
-                     args.profile or any(getattr(args, key) for key in scan.ALL_LIMITS)),
+                     args.profile or args.knowledge_index or budget is not None or inherited is not None
+                     or any(getattr(args, key) for key in scan.ALL_LIMITS)),
                 "Reuse the baseline settings.")
         scope = prior["scope"]
         scope["extra"] = sorted(set(scope["extra"] + prior["inputs"]["files"] + args.include))
         profile = prior.get("profile", "legacy")
         limits, goal, context = prior["limits"], prior["goal"], prior["context"]
         require(args.test_command == prior["test_command"], "Repeat the baseline test command.")
+        if "compliance" in prior:
+            meta = prior["compliance"]
+            knowledge = review_batches.load_view(before / "knowledge.json", meta["snapshot"])
+            budget, inherited = meta["budget"], meta["inherited"]
     else:
         args.profile = profile
         limits = scan.thresholds(args)
+        path = args.knowledge_index or os.environ.get("CODE_SIMPLY_KNOWLEDGE_INDEX")
+        if path:
+            knowledge = review_knowledge.load_index(Path(path).expanduser())
+            budget = budget if budget is not None else review_knowledge.DEFAULT_BUDGET
+            inherited = inherited or 0
+            require(budget > 0 and inherited >= 0, "Invalid knowledge budget")
+        else:
+            require(budget is None and inherited is None, "Supply --knowledge-index to set a budget.")
     text(goal, "--goal")
     shared = core_principles() + "\n\n" + prompt_text("common")
     inputs, patch = snapshot(scope)
     require(inputs["files"], f"No readable files in scope. Gaps: {inputs['gaps']}")
-    work.mkdir(parents=True, exist_ok=True)
+    work.mkdir(mode=0o700, parents=True, exist_ok=True)
     metrics = measure(inputs, work, limits, args.test_command, args.scan_only, profile)
     if previous:
         current = {(m["stack"], m["path"]): m for m in inputs["modules"]}
@@ -168,13 +189,16 @@ def start(args, work):
                 "inventory": fingerprint(index), "before": fingerprint(previous),
                 "after": bool(previous)}
     manifest["batches"] = review_batches.prepare(work, manifest, index, metrics, previous)
+    if knowledge is not None:
+        review_knowledge.prepare(work, manifest, index, patch, knowledge, budget, inherited)
     manifest["prompts"] = prepare_prompts(work, manifest, shared)
     manifest["start_seconds"] = round(time.perf_counter() - begin, 3)
     seal(work, "manifest.json", manifest)
     emit({"work": str(work), "status": "INCOMPLETE", "units_per_role": len(index["units"]),
           "batches": {r: len(v["parts"]) for r, v in manifest["batches"].items()},
           "start_seconds": manifest["start_seconds"],
-          "prompts": {role: str(work / "prompts" / f"{role}.md") for role in DIMENSIONS},
+          "prompts": {role: str(work / "prompts" / f"{role}.md") for role in manifest["prompts"]},
+          "compliance": review_knowledge.summary(manifest, {}),
           "candidates": {r: len(c) for r, c in index["candidates"].items()},
           "profile": profile, "java_checks": review_java.summary(metrics),
           "web_checks": review_web.summary(metrics),
@@ -188,6 +212,8 @@ class Review:
         self.work = work
         self.plan = protected(work, "manifest.json")
         plan = self.plan
+        self.roles = tuple(plan["prompts"])
+        require(set(DIMENSIONS) <= set(self.roles), "Missing standard review role")
         require(plan["root"] == str(Path.cwd()) and plan["work"] == str(work), "Wrong project or run.")
         self.index = None
         if not checkpoint:
@@ -198,6 +224,8 @@ class Review:
         self.metrics = read(work / "metrics.json")
         self.index = read(work / "inventory.json")
         self.previous = read(work / "before.json") if plan["after"] else {}
+        if "compliance" in plan:
+            review_batches.load_view(work / "knowledge.json", plan["compliance"]["snapshot"])
         for label, value in (("metrics", self.metrics), ("inventory", self.index),
                              ("before", self.previous)):
             require(fingerprint(value) == plan[label], f"Changed {label}. Start a fresh review.")
@@ -207,6 +235,11 @@ class Review:
 
     def path(self, role, suffix):
         return self.work / f"{role}.{suffix}.json"
+
+    def index_for(self, role):
+        if role in DIMENSIONS:
+            return self.index
+        return review_knowledge.assignment(self.work, self.plan, role)
 
     def prompt_path(self, role):
         return self.work / "prompts" / f"{role}.md"
@@ -232,7 +265,7 @@ class Review:
         save(path, times)
 
     def dispatch(self, args):
-        roles = DIMENSIONS if args.all else [args.role]
+        roles = self.roles if args.all else [args.role]
         tasks = {}
         for role in roles:
             _, full = self.assignment(role)
@@ -241,6 +274,8 @@ class Review:
                 tasks[role] = {"description": f"Review code {role_name(role)}", "prompt": prompt}
             else:
                 tasks[role] = {"task_name": f"{role}_{self.plan['run'][:8]}", "message": prompt}
+                if role not in DIMENSIONS:
+                    tasks[role]["fork_turns"] = "none"
         for role in roles:
             self.timing(role, "dispatch")
         emit(tasks if args.all else tasks[args.role])
@@ -253,7 +288,7 @@ class Review:
         if not path.exists():
             receipt = secrets.token_hex(16)
             data = ({"role": role, "receipt": receipt, "batches": True}
-                    if args.batches else template(self.index, role, receipt))
+                    if args.batches or role not in DIMENSIONS else template(self.index, role, receipt))
             seal(self.work, path.name, data)
             self.timing(role, "receive")
         else:
@@ -290,7 +325,7 @@ class Review:
         if self.index is None:
             self.load_full()
         result = batches.merge(receipt)
-        blocked = validate_result(self.index, role, receipt, result)
+        blocked = validate_result(self.index_for(role), role, receipt, result)
         path = self.path(role, "result")
         save(path, result)
         self.timing(role, "merged")
@@ -303,6 +338,8 @@ class Review:
         require(submission["prompt_sha256"] == record["sha256"], f"Wrong prompt for {role}")
         if "request" in submission:
             request = submission["request"]
+            if role not in DIMENSIONS and "message" in request:
+                require(request.get("fork_turns") == "none", "Use a fresh compliance context.")
             fields = [key for key in ("prompt", "message") if key in request]
             require(len(fields) == 1 and request[fields[0]] in (self.path_message(role), expected),
                     f"Missing or mismatched prompt for {role}. Resend the exact dispatch output.")
@@ -312,7 +349,7 @@ class Review:
         path = self.path(role, "template")
         require(path.exists(), f"The {role} reviewer must run receive first.")
         receipt = protected(self.work, path.name)["receipt"]
-        return validate_result(self.index, role, receipt, submission["result"])
+        return validate_result(self.index_for(role), role, receipt, submission["result"])
 
     def submit(self, args):
         role = args.role
@@ -327,7 +364,7 @@ class Review:
             require(not batches.pending(), "Missing checkpoints")
             require(submission["result"] == batches.merge(received["receipt"]),
                     "Result differs from checkpoints. Repeat the affected checkpoint.")
-        for other in DIMENSIONS:
+        for other in self.roles:
             path = self.path(other, "accepted")
             if path.exists():
                 old = protected(self.work, path.name)
@@ -343,11 +380,12 @@ class Review:
     def report(self, args):
         progress, agents, results, blocked = {}, {}, {}, []
         missing = len if getattr(args, "brief", False) else list
-        for role in DIMENSIONS:
+        for role in self.roles:
             if not self.path(role, "accepted").exists():
                 state = "IN_PROGRESS" if self.path(role, "template").exists() else "PENDING"
-                progress[role] = {"status": state, "missing_units": missing(self.index["units"]),
-                                  "missing_candidates": missing(self.index["candidates"][role])}
+                scoped = self.index_for(role)
+                progress[role] = {"status": state, "missing_units": missing(scoped["units"]),
+                                  "missing_candidates": missing(scoped["candidates"][role])}
                 continue
             item = protected(self.work, f"{role}.accepted.json")
             require(item["agent"] not in agents.values(), "Repeated subagent ID")
@@ -382,22 +420,23 @@ class Review:
         previous = self.previous.get("lead", {})
         expected = decisions_template(key, results, previous, self.metrics["verification"])
         template_path = self.work / "decisions.template.json"
-        if len(results) == len(DIMENSIONS):
+        if len(results) == len(self.roles):
             save(template_path, expected)
         decisions = {}
         report_path = self.work / "report.json"
         if report_path.exists():
             decisions = protected(self.work, "report.json")["lead"]
         if getattr(args, "decisions", None):
-            require(len(results) == len(DIMENSIONS), "Wait for all reviewers before deciding.")
+            require(len(results) == len(self.roles), "Wait for all reviewers before deciding.")
             decisions = read(args.decisions)
         needs_decisions = any(expected[k] for k in ("decisions", "previous", "verification"))
         if decisions:
             blocked.extend(check_decisions(expected, decisions))
         gaps = self.metrics["gaps"]
-        if len(results) < len(DIMENSIONS):
+        compliance = review_knowledge.summary(self.plan, results, decisions)
+        if len(results) < len(self.roles):
             state = "INCOMPLETE"
-        elif blocked or gaps:
+        elif blocked or gaps or compliance.get("gaps"):
             state = "PARTIAL"
         elif needs_decisions and not decisions:
             state = "INCOMPLETE"
@@ -406,6 +445,7 @@ class Review:
         else:
             state = "COMPLETE"
         summary = {"status": state, "run": self.plan["run"], "progress": progress,
+                   "compliance": compliance,
                    "profile": self.plan.get("profile", "legacy"), "java_checks": review_java.summary(self.metrics),
                    "web_checks": review_web.summary(self.metrics),
                    "gaps": gaps, "blocked": blocked, "verification": self.metrics["verification"],
@@ -417,6 +457,8 @@ class Review:
                       "goal": self.plan["goal"], "limits": self.plan["limits"],
                       "lead": decisions or expected, "measurements": summarize(self.metrics),
                       "before": self.previous.get("measurements")}
+            if "compliance" in self.plan:
+                report["knowledge"] = self.plan["compliance"]
             seal(self.work, "report.json", report)
         if args.action == "status" and args.brief:
             summary["verification"] = {k: v for k, v in summary["verification"].items() if k != "modules"}
@@ -439,13 +481,16 @@ def arguments(argv):
         commands[action] = cmd
         cmd.add_argument("--work", type=Path, required=True, help="Review directory outside the project")
         if action == "dispatch":
-            cmd.add_argument("role", nargs="?", choices=DIMENSIONS)
-            cmd.add_argument("--all", action="store_true", help="Export all four keyed host requests")
+            cmd.add_argument("role", nargs="?")
+            cmd.add_argument("--all", action="store_true", help="Export all assigned host requests")
         if action in ("receive", "checkpoint", "submit"):
-            cmd.add_argument("role", choices=DIMENSIONS)
+            cmd.add_argument("role")
     init = commands["start"]
     init.add_argument("--goal", help="Requested review or change")
     init.add_argument("--context", help="Project rules, behavior and tests to share with reviewers")
+    init.add_argument("--knowledge-index", type=Path, help="Review an exported code-simply.knowledge.v1 snapshot")
+    init.add_argument("--knowledge-budget", type=int, help="UTF-8 bytes per compliance input after fixed reserves (default 24576)")
+    init.add_argument("--knowledge-inherited", type=int, help="Additional inherited context in bytes to subtract")
     scope = init.add_mutually_exclusive_group()
     scope.add_argument("--paths", nargs="+", default=[], help="Files or folders instead of Git changes")
     scope.add_argument("--base", help="Compare this revision with the current working tree")
@@ -486,6 +531,8 @@ def main(argv):
             start(args, work)
             return 0
         review = Review(work, checkpoint=args.action == "checkpoint")
+        if getattr(args, "role", None) is not None:
+            require(args.role in review.roles, f"Unknown review role: {args.role}")
         if args.action in ("status", "finish"):
             return review.report(args)
         getattr(review, args.action)(args)

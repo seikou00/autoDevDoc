@@ -68,9 +68,23 @@ For MIXED reviews, one command covers the testable modules. Review them separate
 
 Existing module JaCoCo XML and LCOV reports older than selected sources, tests or the descriptor are ignored. Confirm the revision independently. Missing measurements are unavailable. A measured zero remains 0%. Restart if sources or evidence change.
 
-## Send the four assignments
+## Project constraints
 
-Run once for all roles. The result contains separate host requests keyed by `complexity`, `maintainability`, `readability` and `test_effectiveness` (behavior preservation and regression risk). Forward each value unchanged to its own reviewer in parallel. Keep the host IDs.
+Use an explicit `--knowledge-index <absolute-path>` at `review start`, or set `CODE_SIMPLY_KNOWLEDGE_INDEX` for this session only. The file is the private JSON snapshot exported by the kanban session renderer. Select the one for this task, machine and checkout. Do not send the file, its contents or a long session prompt via `--context`. Keep the snapshot and the work directory outside all code repositories. If a requested index is missing or invalid, report it. Never silently rerun without knowledge.
+
+```powershell
+& $python -I -B -X utf8 $run review start --work $work --goal 'Review checkout pricing and constraints' --knowledge-index $index --knowledge-budget 24576
+```
+
+The UTF-8 byte cap applies to each compliance input JSON, including code, knowledge and JSON overhead. Reserve room for the host prompt, tools, additional reads and replies before setting the cap. Subtract any additional inherited history via `--knowledge-inherited BYTES`. These are bytes, not measured model tokens. Verify whether the host actually omits the parent history and session knowledge. If the host injects the full set, report that limitation.
+
+Each scoped group gets its own role (`constraint_compliance`, `constraint_compliance_2`, ...). Use the complete dispatch output. Start fresh, isolated agents without inherited history where supported. Run in waves when slots are limited. One task has one batch. U rows cover assigned code, K rows cover source document ranges. Read relevant removed code in changes.diff, callers, and exceptions across boundaries. Check mandates that point to other files. For omissions, verify that a framework or interceptor has not supplied the behavior. Review cross-unit effects with the lead.
+
+Check `compliance` separately on start, status and finish. `NOT_REQUESTED` means no index was supplied. Resolve missing or stale sources, ambiguous roots, unreviewed ranges and insufficient budgets before claiming coverage. The planner stops at 64 independent tasks and records any overflow. `COMPLETE` describes checked submissions and decisions, not proof of correctness. Inspect confirmed findings even after a complete review. `--after` uses the sealed baseline snapshot and recomputes the scope. To change knowledge versions start an independent baseline.
+
+## Send the assignments
+
+Run once for all roles. The result contains separate host requests keyed by `complexity`, `maintainability`, `readability` and `test_effectiveness` (behavior preservation and regression risk). With a knowledge index it also contains all applicable constraint tasks. Forward each value unchanged to its own reviewer in parallel. Keep the host IDs.
 
 ```powershell
 & $python -I -B -X utf8 $run review dispatch --work $work --all --field message
@@ -104,7 +118,7 @@ Use `--brief` for every finding, its locations, candidate IDs and all gaps. It k
 
 Omit row IDs to inspect one role's evidence. Use plain `review status` for module details and missing IDs. All views validate the same submissions and use the same review states. Resolve blocked rows with the same reviewer and resubmit.
 
-After all four submissions, copy decisions.template.json to decisions.json. Set each finding to CONFIRMED or DISMISSED with a reason. Omit `--decisions` only for an initial review with no findings.
+After all assigned submissions, copy decisions.template.json to decisions.json. Set each finding to CONFIRMED or DISMISSED with a reason. Omit `--decisions` only for an initial review with no findings.
 
 ```powershell
 & $python -I -B -X utf8 $run review finish --work $work --decisions "$work\decisions.json"
