@@ -220,6 +220,7 @@ class KnowledgeReview(unittest.TestCase):
             scope, = packet["scope"]
             names = {item["source"] for item in packet["candidates"].values()}
             self.assertIn("system.md", names)
+            self.assertIn("shared.md", names)
             scopes[scope].update(names)
         self.assertEqual(scopes["A"], {"system.md", "shared.md", "front.md", "more.md"})
         self.assertEqual(scopes["B"], {"system.md", "shared.md", "backend.md"})

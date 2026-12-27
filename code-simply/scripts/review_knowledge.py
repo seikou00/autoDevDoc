@@ -198,10 +198,10 @@ def pack(scope, files, docs, patches, budget, gaps):
     for group in code_groups(files, patches, code_limit, gaps):
         packet = dict(base, units=group, individual=list(group), candidates={})
         limit = budget - len(encode(packet)) - 24
-        common = {k: d for k, d in docs.items() if not d["units"]}
-        scoped = {k: d for k, d in docs.items() if d["units"]}
-        # Repeat short workspace/system clauses where possible, without starving
-        # unit text. Larger common documents receive their own coverage instead.
+        # Already scoped to applicable units. Include short shared documents
+        # with each part so they need no task of their own, even when listed first.
+        common = {k: d for k, d in docs.items() if len(d["units"]) != 1}
+        scoped = {k: d for k, d in docs.items() if k not in common}
         fixed = {}
         if scoped and common and sum(len(encode(v)) for v in common.values()) < limit // 3:
             fixed = {f"K{n}": item for n, item in enumerate(doc_parts(common, limit, gaps), 1)}

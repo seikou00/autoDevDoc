@@ -4,16 +4,22 @@
 
 ## 最快验证
 
-将 `autoDevDoc` 和 `autobiz_kanban` 两个仓库放在同级目录，都切到 `codex/code-simply-compliance-v1`。在 `autoDevDoc` 根目录使用 Python 3.10 或更高版本。标准版首次运行按 [工具说明](../../references/tools.md) 准备解析器。示例只替代了内部应用类型查询，使用真实的知识收集、渲染、代码扫描与派发流程。
+在 `autoDevDoc` 的 `codex/code-simply-compliance-v1` 分支根目录使用 Python 3.10 或更高版本。标准版首次运行按 [工具说明](../../references/tools.md) 准备解析器。直接执行以下命令即可用内置测试数据验证真实的代码扫描和派发，无需看板仓库。输出中 `knowledge_source` 为 `fixture`。
+
+```bash
+python3 -B scripts/demo_knowledge.py
+```
+
+要验证从会话收集、渲染到派发的完整流程，将配套的 `autobiz_kanban` 源码放在同级目录。使用下列命令时只替代内部应用类型查询，输出中 `knowledge_source` 为 `kanban`。
 
 ```bash
 python3 -B scripts/demo_knowledge.py --kanban ../autobiz_kanban
 ```
 
-在 Windows 上验证仓库内的 Java 离线版可运行下列命令。`--skill` 也可以指向解压后的 `code-simply` 目录。
+在 Windows 上验证仓库内的 Java 离线版可运行下列命令。`--skill` 也可以指向解压后的 `code-simply` 目录。如需联调，追加 `--kanban ..\autobiz_kanban`。
 
 ```powershell
-python -B .\scripts\demo_knowledge.py --kanban ..\autobiz_kanban --skill .\code-simply
+python -B .\scripts\demo_knowledge.py --skill .\code-simply
 ```
 
 脚本创建一个独立的临时目录，输出项目路径、审查目录和 `dispatch.json`。保留目录供检查。默认每份合规输入最多 4096 个 UTF-8 字节，便于观察拆分。路径长度会影响分组。
