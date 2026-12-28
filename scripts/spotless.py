@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 import xml.etree.ElementTree as ET
 
-import measure
+from java_scope import changes, collect, git_paths, resolve_base
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools/java"
 STYLE = "cmbcodestyle.eclipse.xml"
@@ -26,11 +26,6 @@ def file_pattern(path):
     return re.sub(r"[^a-zA-Z0-9_/-]", lambda m: r"\x{%x}" % ord(m[0]), str(path))
 
 
-def git_paths(*args):
-    names = subprocess.check_output(["git", *args, "-z"]).split(b"\0")
-    return {Path(os.fsdecode(name)) for name in names if name}
-
-
 def working_changes():
     dirty = git_paths("diff", "HEAD", "--name-only", "--no-renames", "--diff-filter=ACMR")
     dirty.update(git_paths("ls-files", "--others", "--exclude-standard"))
@@ -40,18 +35,16 @@ def working_changes():
 def check_scope(options, dirty):
     if not (options.files or options.paths or options.include or options.base is not None):
         return [], "HEAD"
-    commit = measure.resolve_base(options.base)
+    commit = resolve_base(options.base)
     paths = options.paths
     if not paths:
-        changed, _ = measure.changes(commit, with_patch=False)
-        paths = list(map(Path, changed))
+        paths = changes(commit)
         if options.files:
             requested = {Path(os.path.abspath(name)).relative_to(Path.cwd()) for name in options.files}
             paths = [path for path in paths if path in requested]
-    gaps = []
-    selected = measure.collect(paths + options.include, gaps)
-    for gap in gaps:
-        print(f"Skip {gap['reason']}: {gap['file']}")
+    selected, gaps = collect(paths + options.include)
+    if gaps:
+        raise ValueError("\n".join(gaps))
     # Explicit targets and staged changes reverted in the working tree can equal HEAD.
     if options.paths or options.include:
         return selected, None
@@ -200,12 +193,11 @@ def validate_ratchet(pom, plugin, targets, ratchet):
     for setting in plugin.findall(".//{*}ratchetFrom"):
         if not setting.text:
             continue
-        base = measure.resolve_base(setting.text)
+        base = resolve_base(setting.text)
         if targets.review and ratchet != "HEAD" and base != ratchet:
             raise ValueError(f"{pom}: project ratchetFrom may exclude review targets")
-        if base != measure.resolve_base("HEAD"):
-            changed, _ = measure.changes(base, with_patch=False)
-            covered = {Path.cwd() / name for name in changed}
+        if base != resolve_base("HEAD"):
+            covered = {Path.cwd() / name for name in changes(base)}
             for path in targets.files:
                 if path not in covered:
                     raise ValueError(f"{pom}: project ratchetFrom excludes {path}")
@@ -219,7 +211,7 @@ def goals(targets, ratchet, project_plugin):
     if not review:
         yield "check", edits, "HEAD"
     elif (not edits or project_plugin or ratchet in (None, "HEAD")
-          or ratchet == measure.resolve_base("HEAD")):
+          or ratchet == resolve_base("HEAD")):
         yield "check", targets.files, ratchet
     else:
         # A working edit may restore the base revision and disappear from its ratchet.

@@ -1,4 +1,4 @@
-"""Run the bundled tools in one cached environment. Keep the project's working directory."""
+"""Scan Java changes with bundled Checkstyle or format selected files with Maven Spotless."""
 
 import argparse
 import hashlib
@@ -7,165 +7,151 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-TOOLS = ("crapper", "dryer", "mutator")
-MIN_PYTHON = (3, 10)
-
+TOOLS = HERE.parent / "tools/java"
 sys.dont_write_bytecode = True
-sys.path[:0] = [str(HERE)] + [str(ROOT / "tools" / name / "src") for name in TOOLS]
-from review_parsers import JAVA_ONLY, LANGUAGES, REQUIREMENTS, parser_for
+sys.path.insert(0, str(HERE))  # Also works with -I and Windows embedded Python.
+from java_scope import changes, collect, committed_sources, resolve_base
 
 
-def python_command():
-    candidates = []
-    if os.name == "nt" and shutil.which("py"):
-        candidates.extend([["py", "-3.10"], ["py", "-3"]])
-    for name in ("python3.12", "python3.13", "python3.11", "python3.10", "python3", "python"):
-        if shutil.which(name):
-            candidates.append([shutil.which(name)])
-    runtime = Path.home() / ".cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3"
-    if runtime.is_file():
-        candidates.append([str(runtime)])
-    for command in candidates:
-        check = subprocess.run(
-            command + ["-I", "-c", f"import sys; sys.exit(sys.version_info < {MIN_PYTHON})"],
-            stderr=subprocess.DEVNULL,
-        )
-        if check.returncode == 0:
-            return command
-    raise SystemExit("Use Python 3.10 or later with venv and pip.")
+def libraries():
+    jars = []
+    for row in (TOOLS / "SHA256SUMS").read_text(encoding="ascii").splitlines():
+        checksum, name = row.split()
+        jar = TOOLS / name
+        if hashlib.sha256(jar.read_bytes()).hexdigest() != checksum:
+            raise ValueError(f"Checksum mismatch for {name}")
+        jars.append(jar)
+    if not jars:
+        raise ValueError("Missing Checkstyle libraries")
+    return jars
 
 
-def environment():
-    cache = Path(os.environ.get("CODE_SIMPLY_CACHE") or Path.home() / ".cache/code-simply")
-    version = hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest()[:12]
-    return cache.expanduser().resolve() / (sys.implementation.cache_tag + "-" + version)
-
-
-def prepare(wheels=None):
-    folder = environment()
-    python = folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    marker = folder / ".ready"
-    if python.is_file() and marker.exists() and not wheels:
-        return python
-    marker.unlink(missing_ok=True)
-    if not python.is_file():
-        import venv
-        venv.create(folder, with_pip=True, symlinks=os.name == "posix")
-    install = [str(python), "-I", "-m", "pip", "install", "--disable-pip-version-check",
-               "--only-binary=:all:", "--retries", "1", "-r", str(REQUIREMENTS)]
-    local = ROOT / "wheels"
-    if wheels or local.is_dir():
-        install += ["--no-index", "--find-links", str(wheels or local)]
-    subprocess.run(install, stdout=sys.stderr, check=True)
-    subprocess.run([str(python), "-I", "-B", str(HERE / "review_parsers.py")], check=True)
-    marker.touch()
-    return python
-
-
-def dispatch(tool, args):
-    if tool in ("setup", "doctor"):
-        import importlib
-        import review_java
-
-        for name in TOOLS:
-            print(name, importlib.import_module(name + ".cli").__file__)
-        for grammar in LANGUAGES:
-            parser_for(grammar)
-        print("Parsers ready:", ", ".join(LANGUAGES), "Python:", sys.executable)
-        print("Java runtime:", review_java.java() or "unavailable (Java review will have gaps)")
-        if tool == "doctor" and JAVA_ONLY:
-            return review_java.doctor(parser_for("java"))
-        for name in review_java.COMMANDS:
+def checkstyle(files: dict[str, Path | bytes]):
+    home = os.environ.get("JAVA_HOME")
+    binary = Path(home, "bin", "java.exe" if os.name == "nt" else "java") if home else None
+    if not binary or not binary.is_file():
+        binary = shutil.which("java")
+    if not binary:
+        raise ValueError("Java runtime missing. Set JAVA_HOME or add Java to PATH.")
+    classpath = os.pathsep.join(map(str, libraries()))
+    with TemporaryDirectory() as tmp:
+        # Keep the Windows command short and isolate the scanner from project configuration.
+        # These rules do not use filenames. Numeric copies also avoid encoding and path limits.
+        folder = Path(tmp).resolve()
+        (folder / "src").mkdir()
+        paths, gaps = {}, []
+        for index, (name, source) in enumerate(files.items()):
+            path = folder / "src" / f"{index}.java"
             try:
-                print(name, len(review_java.libraries(name)), "bundled JARs verified")
-            except (OSError, ValueError) as error:
-                print(name, "unavailable:", error)
-    elif tool == "review":
-        import orchestrator
-        return orchestrator.main(args)
-    elif tool == "scan":
-        import scan
-        return scan.main(args)
-    else:
-        import importlib
-        from measure import project_copy
+                data = source.read_bytes() if isinstance(source, Path) else source
+                data = data.removeprefix(b"\xef\xbb\xbf")
+                data.decode("utf-8")  # Checkstyle silently replaces malformed bytes.
+            except (OSError, UnicodeDecodeError) as error:
+                gaps.append(f"{name}: {error}")
+                continue
+            path.write_bytes(data)
+            paths[path] = name
+        if not paths:
+            raise ValueError("\n".join(gaps))
+        result = subprocess.run([binary, "-Dfile.encoding=UTF-8", "-Duser.language=en", "-cp", classpath,
+                                 "com.puppycrawl.tools.checkstyle.Main", "-c", TOOLS / "checkstyle.xml",
+                                 "-f", "xml", "src"], cwd=folder, capture_output=True, timeout=120)
+        if not result.stdout:
+            raise ValueError(f"Checkstyle exited {result.returncode}: {result.stderr.decode(errors='replace')[:500]}")
+        report = ET.fromstring(result.stdout)
+        hits = []
+        for file in report.findall("file"):
+            copy = Path(file.attrib["name"])
+            name = paths.pop(copy)
+            for error in file.findall("error"):
+                row = error.attrib
+                # The profile emits warnings only. Errors include parser failures.
+                if row["severity"] != "warning":
+                    message = row["message"].splitlines()[0].replace(str(copy), name)
+                    gaps.append(f"{name}: {message}")
+                    continue
+                rule = row["source"].split(".")[-1].removesuffix("Check")
+                hits.append((name, int(row["line"]), int(row.get("column", 1)), rule, row["message"]))
+        gaps.extend(f"{name}: missing file report" for name in paths.values())
+        if result.returncode and not gaps:
+            raise ValueError(f"Unexpected Checkstyle exit {result.returncode}")
+        return report.attrib["version"], sorted(hits), gaps
 
-        cli = importlib.import_module(tool + ".cli")
-        if tool == "dryer":
-            return cli.run(args, save_metrics=False)
-        try:
-            return cli.run(args, project_copy=project_copy)
-        except (OSError, ValueError) as error:
-            print(f"{tool} blocked: {error}", file=sys.stderr)
-            return 2
+
+def doctor():
+    version, hits, gaps = checkstyle({"Sample.java": b"import java.util.List;\nclass Sample {}\n"})
+    if gaps or [hit[3] for hit in hits] != ["UnusedImports"]:
+        raise ValueError(f"Checkstyle self-test failed: {gaps or hits}")
+    print(f"Checkstyle {version}: UnusedImports verified")
     return 0
 
 
-def load_local_parsers():
-    """Load the matching native extensions directly, without pip or a cache."""
-    import sysconfig
-    from importlib.metadata import version
+def print_findings(hits, files):
+    """Include numbered context from the exact Git bytes, merging overlapping ranges."""
+    previous = None
+    for name, line, column, rule, message in hits:
+        print(f"{name}:{line}:{column} [{rule}] {message}")
+        if isinstance(files[name], bytes):
+            if previous != name:
+                # Java source lines end at CR, LF or CRLF, never at form feeds.
+                text = files[name].decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+                lines = text.removesuffix("\n").split("\n")
+                previous, end = name, 0
+            start = max(end + 1, line - 3)
+            end = min(len(lines), line + 3)
+            for number in range(start, end + 1):
+                print(f"{number:5} | {lines[number - 1]}")
 
-    platform = sysconfig.get_platform()
-    if platform == "win32" and sys.implementation.cache_tag == "cpython-312":
-        sys.path.insert(0, str(ROOT / "vendor/win32"))
-    try:
-        if sys.version_info < MIN_PYTHON:
-            raise ValueError("Python 3.10 or later required")
-        for pin in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
-            name, expected = pin.split("==")
-            if version(name) != expected:
-                raise ValueError(f"Expected {pin}")
-        parser_for("java")
-    except (ImportError, OSError, ValueError, TypeError) as error:
-        raise SystemExit(
-            f"Java parser unavailable for {sys.implementation.cache_tag} {platform}: {error}. "
-            "Use 32-bit CPython 3.12, the embedded ZIP, or a local Python 3.10+ "
-            "with matching packages from scripts/requirements.txt."
-        ) from error
+
+def scan(args):
+    parser = argparse.ArgumentParser(prog="run.py checkstyle", allow_abbrev=False)
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--paths", nargs="+", help="Select files or directories under the current root")
+    scope.add_argument("--base", help="Compare the working tree to this Git revision")
+    scope.add_argument("--commit", help="Read Java changes at this commit relative to its first parent")
+    options = parser.parse_args(args)
+    if options.commit is not None:
+        files, gaps = committed_sources(options.commit)
+    else:
+        paths, gaps = collect(options.paths or changes(resolve_base(options.base)))
+        files = {path.as_posix(): path for path in paths}
+    if not files:
+        if gaps:
+            raise ValueError("\n".join(gaps))
+        print("SKIPPED: no Java files selected")
+        return 0
+    version, hits, errors = checkstyle(files)
+    print_findings(hits, files)
+    for gap in gaps + errors:
+        print(gap)
+    status = "FINDINGS" if hits else "CLEAN"
+    if gaps or errors:
+        status = "PARTIAL"
+    print(f"{status}: Checkstyle {version}, Java files={len(files)}, findings={len(hits)}")
+    return 2 if status == "PARTIAL" else int(bool(hits))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tool", choices=("setup", "doctor", "scan", "review", "spotless") + TOOLS)
+    parser.add_argument("command", choices=("checkstyle", "spotless", "doctor"))
     parser.add_argument("args", nargs=argparse.REMAINDER)
     options = parser.parse_args()
-    if options.tool == "spotless":
-        import spotless
-        return spotless.main(options.args)
-    if JAVA_ONLY and (ROOT / "vendor").is_dir():
-        if options.tool != "review" or options.args[:1] == ["start"]:
-            load_local_parsers()
-        return dispatch(options.tool, options.args)
-    if os.name == "nt" and JAVA_ONLY:
-        # Embedded CPython has its own _pth and preinstalled win32 extensions.
-        python = ROOT / "runtime/python.exe"
-        if not python.is_file():
-            raise SystemExit("Missing runtime/python.exe. Extract the complete Windows x86 package.")
-        if Path(sys.executable).resolve() != python:
-            return subprocess.call([str(python), "-I", "-B", "-X", "utf8", str(HERE / "run.py"), *sys.argv[1:]])
-        return dispatch(options.tool, options.args)
-    if sys.version_info < MIN_PYTHON:
-        return subprocess.call(python_command() + ["-I", str(HERE / "run.py"), *sys.argv[1:]])
-    if options.tool == "review" and options.args[:1] != ["start"]:
-        return dispatch(options.tool, options.args)
-    if Path(sys.prefix).resolve() == environment():
-        return dispatch(options.tool, options.args)
-    wheels = None
-    if options.tool == "setup":
-        setup = argparse.ArgumentParser(prog="run.py setup")
-        setup.add_argument("--wheels", type=Path, help="Offline directory of Python wheels")
-        wheels = setup.parse_args(options.args).wheels
     try:
-        python = prepare(wheels)
-    except (OSError, subprocess.CalledProcessError) as error:
-        print("Setup failed:", error, file=sys.stderr)
-        print("Check CODE_SIMPLY_CACHE or run setup --wheels DIR. Measurements unavailable.", file=sys.stderr)
+        if options.command == "spotless":
+            import spotless
+            return spotless.main(options.args)
+        if options.command == "doctor":
+            if options.args:
+                parser.error("doctor accepts no arguments")
+            return doctor()
+        return scan(options.args)
+    except (OSError, ValueError, KeyError, ET.ParseError, subprocess.SubprocessError) as error:
+        print(f"BLOCKED: {error}")
         return 2
-    return subprocess.call([str(python), "-I", "-B", "-X", "utf8", str(HERE / "run.py"), *sys.argv[1:]])
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
 interface:
   display_name: "Code Simply"
-  short_description: "Review and simplify code while preserving behavior"
-  default_prompt: "Use $code-simply to review my recent changes and report confirmed issues, verification results and any gaps."
+  short_description: "Review Java changes or fix and verify Checkstyle findings"
+  default_prompt: "Use $code-simply to review my Java changes without editing files. Show the relevant source, explain the impact, and suggest a fix for each issue."

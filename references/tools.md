@@ -1,128 +1,106 @@
-# Review commands
+# Java commands for offline use on Windows
 
-Run [the launcher](../scripts/run.py) from the project root. Reserve a new private directory outside the project for each round. It holds code excerpts and test commands.
+Extract the archive into a new directory to avoid mixing versions. Open PowerShell at the Git root.
 
-The [offline package](diagnostics.md#setup) targets Windows 10 x86 and JDK 8. Use local 32-bit CPython 3.12 for the small ZIP or the embedded ZIP on machines without Python. Both include the Java parser extensions. For mixed projects use the standard package with a local Python 3.10+, venv and pip.
+## Requirements
 
-## Start the review
+Both packages require Git and JDK 8 or later. Set `JAVA_HOME` to the JDK directory or put `java` on `PATH`. The [bundled Checkstyle libraries](../tools/SOURCES.md) run offline without Maven or third-party Python packages.
+
+| Package | Python interpreter |
+| --- | --- |
+| Standard | Local Python 3.10 or later on `PATH` |
+| Embedded for Windows 10 x86 | CPython 3.12.10 in `runtime\python.exe` |
+
+## Check the installation
+
+Set `$skill` to the extracted directory. Run `doctor` once after installation.
 
 ```powershell
 $skill = 'C:\skills\code-simply'
 $run = Join-Path $skill 'scripts\run.py'
 $python = Join-Path $skill 'runtime\python.exe'
 if (!(Test-Path $python)) { $python = 'python' }
-$work = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
-& $python -I -B -X utf8 $run review start --work $work --goal 'Review checkout pricing' --context 'API and preview must agree. Preserve audit timing.' --paths api/Shipping.java
+& $python -I -B -X utf8 $run doctor
 ```
 
-| Scope | Selection |
+A successful check prints `Checkstyle 9.3: UnusedImports verified`. The command uses a temporary Java file. It does not test Maven or Spotless.
+
+## Select the scan scope
+
+Choose one value for `$scope`. The empty array selects working changes.
+
+```powershell
+$scope = @()
+# $scope = @('--commit', '7f9149fd')
+# $scope = @('--base', 'HEAD~1')
+# $scope = @('--paths', 'src/main/java/Download.java')
+& $python -I -B -X utf8 $run checkstyle @scope
+```
+
+| Option | Files Checkstyle reads |
 | --- | --- |
-| Working changes | Omit paths for staged, unstaged and untracked changes. For staged changes alone, use a copy of the index and select the relevant files. |
-| Revision range | Use `--base REF` from a clean checkout of the end revision. |
-| Specific files or directories | Use `--paths` instead of Git discovery. Supply the comparison revision in `--context` and inspect the diff separately. |
-| Additional files | Use `--include` to expand scope. Use `--related` for comparison sources or tests outside the edit scope. |
+| No option | Current working copies of staged, unstaged, and untracked Java files. Git excludes deleted files and ignored untracked files. |
+| `--commit REF` | Changed Java files as stored in the target commit, compared with its first parent. A root commit includes all its Java files. |
+| `--base REF` | Java files that differ between the named commit and the working tree, plus untracked Java files that Git does not ignore. |
+| `--paths` | The files or directories you name under the current root. Directory scans skip common build outputs, dependency directories, and directory links. |
 
-Check `inputs.excluded` in manifest.json. Explicitly select any skipped source that belongs in scope. Untracked files have no patch. Compare inventory.json and changes.diff with the working tree. The scanner reads whole files. The bundled tools measure complexity, compare duplicates against nearby and related sources, and identify mutation sites. Use project thresholds where available. See [diagnostics](diagnostics.md) for threshold definitions, setup and incomplete measurements.
+Checkstyle reads each selected Java file in full as UTF-8. If you request a review of one method, the skill limits its findings to that method.
 
-Checkstyle and PMD only report candidates. A review request leaves project files untouched. For Java, check `java_checks` on start and in the brief. Each [offline rule hit](diagnostics.md#offline-java-checks) enters the assigned role's inventory for verification. Report these separately from the project's own lint command and test results.
+### Review a historical commit
 
-### Spotless for Maven Java
+When the request names a commit and its parent, pass only the target to `--commit`. Verify the two printed hashes before reporting. For a merge, verify that the first parent is the intended baseline. The command reads Git objects in one batch without a checkout. It skips deleted files and scans renamed files under their new names. Missing history blocks the scan. Keep the commit, its parent and the required blobs available locally for offline use.
 
-From the Git root, reuse the same scope for both commands. For review only, stop after `check`.
-
-```powershell
-$scope = @('--base', 'HEAD~2')
-& $python -I -B -X utf8 $run spotless check @scope
-
-# After authorized edits
-$edited = @('api/src/main/java/example/Shipping.java')
-& $python -I -B -X utf8 $run spotless apply @scope --edit @edited
-git diff HEAD -- @edited
-```
-
-- Match `review start`. Use task filenames for working changes, `--base REF` for a revision, or `--paths` for explicit files or directories. Filenames after the base narrow the check. Keep `--include` additions and omit `--related`. A bare `check` skips Maven.
-- Only list authorized files in `--edit`. The launcher formats working changes since HEAD and non-ignored untracked files, then checks the review scope and formatted files. It merges compatible checks automatically. Rerun after further edits.
-- Spotless reads **whole working files**. Warn about partially staged files first. Inspect untracked files separately and never stage changes. Each module uses `-N` and absolute `-DspotlessFiles` filters. Never retry unfiltered.
-- Use the root wrapper or Maven on PATH. The launcher reuses active plugins or a temporary sibling POM with [Spotless 2.30.0](../tools/java/spotless.xml), Eclipse 4.19.0 and the [bundled style](../tools/java/cmbcodestyle.eclipse.xml). Offline runs need cached dependencies, including Maven Help 3.4.0 for effective models.
-- Counts show selected files. Report skips, project exclusions, incompatible ratchets and execution errors as coverage gaps. Distinguish format violations from tool failures and continue other checks.
-
-### Choose test evidence
-
-Inspect project scripts and test sources before choosing flags. Detection never runs project commands. Check the resulting `verification.modules` against `inputs.modules` in manifest.json and any shared or external suites. Java and web modules use the nearest Maven, Gradle or package.json descriptor.
-
-| Mode | Action |
-| --- | --- |
-| STATIC | No conventional tests detected. Omit both flags. The workflow retains mutation sites for static review. |
-| TEST | Tests or an external test command are available. Verify the command covers the intended modules. |
-| FULL | At least one method has coverage. Check individual measurements and report provenance. |
-| UNKNOWN | Inspect the reason and supply missing evidence. Unexplained untested sites keep the review partial. |
-
-For business rules, control flow or shared logic with tests, add a trusted `--test-command` using relative paths. It runs a baseline even without mutation sites. The disposable copy excludes generated directories, dependencies such as node_modules and symlinks. Commands retain the user's permissions. A command supplied for an entirely test-free scope selects an external suite. Check for executed tests in output or fresh JUnit XML. Zero tests, unverifiable runs and failures leave gaps.
-
-For MIXED reviews, one command covers the testable modules. Review them separately if needed. Use `--scan-only 'Only local names changed'` when mutation execution does not apply or to document a verified nonstandard test-free layout. Never use it to conceal a failure.
-
-Existing module JaCoCo XML and LCOV reports older than selected sources, tests or the descriptor are ignored. Confirm the revision independently. Missing measurements are unavailable. A measured zero remains 0%. Restart if sources or evidence change.
-
-## Send the four assignments
-
-Run once for all roles. The result contains separate host requests keyed by `complexity`, `maintainability`, `readability` and `test_effectiveness` (behavior preservation and regression risk). Forward each value unchanged to its own reviewer in parallel. Keep the host IDs.
+Each warning includes up to three numbered lines of source on either side. Overlapping excerpts share lines. To check a constant, caller, or related change, use the printed hashes and repository-relative paths. Read only the relevant lines.
 
 ```powershell
-& $python -I -B -X utf8 $run review dispatch --work $work --all --field message
+# Replace the sample hashes and paths with those from your scan.
+$target = '7f9149fd'
+$parent = '2725b0e5'
+git grep -n -e 'EXPORT_ASYNC_MAX' $target -- 'src/main/java'
+git diff --unified=0 $parent $target -- 'src/main/java/Download.java'
 ```
 
-Pass the exported JSON arguments to the host, or send the exact message text. Use `--field prompt` for hosts that expect `prompt`. The default `--mode path` sends the absolute path and SHA-256. The reviewer checks the hash, reads the complete assignment and runs its final `receive` command.
+Use working files only for a working-tree scan. Never pass `--commit` to Spotless or to a rescan of local edits.
 
-Replace `--all` with a role name for a single request. Retry delivery failures with the same message. If the reviewer cannot read the prompt file, rerun the command with `--mode full` and send the complete text to that reviewer. The reviewer still needs the project, review data and launcher. Report unavailable access as a gap. A missing or modified source prompt on the lead's side requires a fresh review.
+## Interpret the results
 
-### Resume a reviewer
+Read the status as well as the exit code. Only `CLEAN` confirms that all selected files passed the active rules.
 
-The assigned reviewer runs the generated `receive --batches` command. It returns a role context, one batch input, reply path and checkpoint command. Follow the prompt. Each checkpoint validates the reply and saves progress outside the project. Rerun the original receive command to continue at the first unsaved batch. To correct a prior batch, edit only its numbered reply and repeat `review checkpoint --work $work $role N`. Define a finding once across batches and reference its ID in all affected rows. The last checkpoint checks all links and generates `ROLE.result.json`. Missing evidence remains incomplete. Legacy receive without `--batches` still uses the original full template.
+| Status | Exit code | Meaning |
+| --- | ---: | --- |
+| `CLEAN` | 0 | Checkstyle found no violations in the selected files. |
+| `SKIPPED` | 0 | The scope contained no Java files to scan. |
+| `FINDINGS` | 1 | Each finding includes the file, line, column, rule, and message. |
+| `PARTIAL` | 2 | Some files or paths could not be checked. The output includes any valid findings. |
+| `BLOCKED` | 2 | The scan could not complete. The output gives the reason. |
 
-Use `review status --work $work --brief` to see saved batches, remaining rows, role input and reply sizes, and timing. Times named `at` and `last_checkpoint` are Unix seconds. Command durations measure launcher work inside the review process. Dispatch timing covers the whole export. Elapsed time between events includes host queues and reviewer work. `DISPATCH_EXPORTED` records export only. `REVIEWING` means a receive exists and there are unsaved batches. `CHECK_MERGE` means all batches were saved but merge did not finish. Rerun receive to diagnose it. `AWAITING_SUBMIT` means the merged output awaits lead submission. `SUBMITTED` means the role was accepted. A saved checkpoint does not imply that a reviewer is still running. For changed sources or an integrity error, start a fresh review.
+The [Checkstyle 9.3 rules](../tools/java/checkstyle.xml) flag cyclomatic complexity above 10, methods longer than 60 lines, and more than 7 parameters. They also flag unused imports and local variables, empty `catch` blocks, and some redundant boolean expressions.
 
-## Check review coverage
+Checkstyle counts each kind of nesting separately. It flags the third level of `if` or `for` nesting and the second level of `try` nesting. An `if` inside a `for` inside another `if` can pass. A clean scan does not establish business correctness or prove that exceptions retain their causes.
+
+## Format and verify edited files
+
+Skip this step for a review. Before you format a partially staged file, check both the staged and unstaged changes. Spotless reads the entire working file and leaves the Git index unchanged.
+
+The launcher uses the project's Maven wrapper or `mvn` on `PATH`. It runs Spotless per module with file filters. If the project has no Spotless configuration, the launcher uses a temporary POM with [Spotless 2.30.0 and Eclipse 4.19.0](../tools/java/spotless.xml). The original POM stays intact.
+
+Cache Maven, the plugins, the formatter, and project dependencies before you go offline. If you use the wrapper, cache its Maven distribution too. Projects with inherited configuration may also need Maven Help 3.4.0.
+
+For Maven 3.9 or later, set `MAVEN_ARGS` for the current session. For earlier versions, enable offline mode in your Maven settings. Replace the example path with the files you edited. Keep the original `$scope` for the rescan.
 
 ```powershell
-$role = 'readability'
-& $python -I -B -X utf8 $run review submit --work $work $role --agent-id 'actual-host-run-id'
-& $python -I -B -X utf8 $run review status --work $work --brief
+$env:MAVEN_ARGS = "$env:MAVEN_ARGS -o"
+$edited = @('src/main/java/Download.java')
+& $python -I -B -X utf8 $run spotless apply --edit @edited
+& $python -I -B -X utf8 $run checkstyle @scope
 ```
 
-Submit each role separately, then read one brief for the round. The script reads `ROLE.result.json` directly. Use `--result FILE` for a different path. If the host recorded outbound arguments, use `--request FILE` with the successful delivery. The single `prompt` or `message` must match the exact path message or full assignment. Only the host can verify what it sent.
+The launcher runs `spotless:apply` and `spotless:check`. If exclusions, conflicting filters, or missing dependencies prevent formatting, report the gap. Never widen the file selection to retry.
 
-Use `--brief` for every finding, its locations, candidate IDs and all gaps. It keeps separate decision IDs even when fixes overlap. Check the relevant source. For high-risk paths, conflicts or conclusions needing support, request the relevant accepted rows. Replace `U2` and `C3` below with actual unit or candidate IDs.
+Even if Spotless fails, rescan the original scope. Run the project's existing build and test commands. For a single Maven module, the test phase includes compilation.
 
 ```powershell
-& $python -I -B -X utf8 $run review status --work $work --evidence test_effectiveness U2 C3
+mvn -o test
 ```
 
-Omit row IDs to inspect one role's evidence. Use plain `review status` for module details and missing IDs. All views validate the same submissions and use the same review states. Resolve blocked rows with the same reviewer and resubmit.
-
-After all four submissions, copy decisions.template.json to decisions.json. Set each finding to CONFIRMED or DISMISSED with a reason. Omit `--decisions` only for an initial review with no findings.
-
-```powershell
-& $python -I -B -X utf8 $run review finish --work $work --decisions "$work\decisions.json"
-```
-
-Only a successful finish writes report.json. Check the current result.
-
-| Status | Next step |
-| --- | --- |
-| INCOMPLETE | Collect missing assignments, rows or decisions. |
-| PARTIAL | Resolve gaps or blocked checks and repeat affected work. |
-| BLOCKED | Correct invalid inputs. Restart for changed evidence. |
-| READY | Run finish. |
-| COMPLETE | Report findings, test evidence and limits separately. |
-
-Finish exits 0 for COMPLETE, 1 for outstanding work and 2 for invalid or stale evidence. A standalone scan or the older check_review.py worksheet cannot complete the review.
-
-## Review the final diff
-
-```powershell
-$after = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
-& $python -I -B -X utf8 $run review start --work $after --after $work --include api/Limits.java
-$work = $after
-```
-
-Omit `--include` if no new files need review. Repeat the exact baseline test command if supplied, or renew any scan-only reason. Compare the two briefs and look up only the relevant measurements or evidence in before.json. For each prior finding record FIXED, OPEN or DISMISSED with a reason. Record tests, build and lint as PASSED, FAILED, NOT_APPLICABLE or BLOCKED with evidence. For NO_TESTS keep the prefilled NOT_APPLICABLE. Failed and blocked checks leave the review partial.
+For other build systems, use the project's formatter only if it can restrict edits to the selected files. If the project has no tests, report the compilation result and identify the behavior you could not verify.

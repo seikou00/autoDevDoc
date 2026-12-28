@@ -14,7 +14,6 @@ import xml.etree.ElementTree as ET
 SCRIPTS = Path(os.environ.get("REVIEW_SKILL", Path(__file__).resolve().parents[1])) / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import spotless
-import measure
 
 POM = """<project xmlns="http://maven.apache.org/POM/4.0.0">
 <modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>test</artifactId>
@@ -166,9 +165,7 @@ class Spotless(unittest.TestCase):
         second.write_text("class B {}")
         self.commit()
         for base in ("HEAD~1", "HEAD~2"):
-            inputs, _ = measure.snapshot(dict(base=base, paths=[], extra=[], related=[]))
-            expected = [Path(name).resolve() for name in inputs["files"]]
-            self.assertEqual(len(expected), 1 if base == "HEAD~1" else 2)
+            expected = [second.resolve()] if base == "HEAD~1" else [self.java.resolve(), second.resolve()]
             with patch.object(spotless, "run_module") as run:
                 self.assertEqual(spotless.main(["check", "--base", base]), 0)
                 run.assert_called_once_with(self.pom, spotless.Targets(expected), git("rev-parse", base).decode().strip())
