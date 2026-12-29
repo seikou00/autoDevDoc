@@ -1,12 +1,14 @@
 # Why Code Simply uses Checkstyle for Java
 
+> Historical experiment. Run the commands below in a checkout of `b7fd0bf`. The [current skill](../../code-simply/SKILL.md) no longer bundles the scanner or a Python runtime.
+
 Checkstyle 9.3 covers the requested complexity, nesting, method length, and parameter limits in one scan. On the sample below, the first set of excerpts contained 702 source tokens. Reading every file would take 7,012 source tokens.
 
-Git selects files. Checkstyle scans them. One model examines the findings and edits code only on request. Spotless formats the edited files before the second scan and project tests. See the [skill instructions](../../SKILL.md) and [Windows offline guide](../../references/tools.md).
+Git selects files. Checkstyle scans them. One model examines the findings and edits code only on request. Spotless formats the edited files before the second scan and project tests. See the [skill instructions](https://github.com/seikou00/autoDevDoc/blob/b7fd0bf8ebdbebe66e52abec2dffb689d2d92fe2/SKILL.md) and [Windows offline guide](https://github.com/seikou00/autoDevDoc/blob/b7fd0bf8ebdbebe66e52abec2dffb689d2d92fe2/references/tools.md).
 
 ## What the comparison measured
 
-The [comparison script](../../tests/compare_java.py) generates 25 Java files with 315 methods. Each file has one case to judge. Sixteen cases contain a target issue. The other nine document behavior that the reviewer should preserve.
+The [comparison script](https://github.com/seikou00/autoDevDoc/blob/b7fd0bf8ebdbebe66e52abec2dffb689d2d92fe2/tests/compare_java.py) generates 25 Java files with 315 methods. Each file has one case to judge. Sixteen cases contain a target issue. The other nine document behavior that the reviewer should preserve.
 
 The sample matches the file and method counts of the earlier review. It contains synthetic code and excludes the business code in commit `7f9149fd`. The results cannot predict the false positive rate in that project or the time a full review would take.
 
@@ -40,7 +42,7 @@ The full sample has 524 lines. For each finding, the script took the flagged lin
 
 ### Checkstyle covers the requested thresholds
 
-The [16 Checkstyle rules](../../tools/java/checkstyle.xml) flagged a cyclomatic complexity of 11, a 61-line method, and a method with eight parameters. They also flagged three levels of `if`, three levels of `for`, and two levels of `try`. The controls at complexity 10, 60 lines, seven parameters, and two levels of `if` passed.
+The [16 Checkstyle rules](https://github.com/seikou00/autoDevDoc/blob/b7fd0bf8ebdbebe66e52abec2dffb689d2d92fe2/tools/java/checkstyle.xml) flagged a cyclomatic complexity of 11, a 61-line method, and a method with eight parameters. They also flagged three levels of `if`, three levels of `for`, and two levels of `try`. The controls at complexity 10, 60 lines, seven parameters, and two levels of `if` passed.
 
 An earlier trial used five PMD rules. Only PMD caught the unused local variable in that trial. Enabling Checkstyle's `UnusedLocalVariable` raised its count of correct findings from 10 to 11. The final comparison dropped the duplicate PMD rule.
 
@@ -96,7 +98,7 @@ TEST_SPOTLESS_MAVEN=1 MAVEN_ARGS=-o python -B -m unittest discover -s tests -v
 
 The standard package uses local Python 3.10 or later. The embedded package includes 32-bit CPython 3.12.10. Both use only the Python standard library. The launcher supports `checkstyle`, `spotless`, and `doctor`. The model follows the skill instructions to edit code. The launcher never calls a model. The old `setup`, `scan`, and `review` commands and the `--wheels` build option are gone.
 
-All 33 regression tests passed on Linux with JDK 8u472, Maven 3.9.9, and a populated offline cache. Five tests ran Maven. The package tests verified checksums for 34 runtime files and checked 30 Windows binary headers for x86. The tests did not run on Windows. Use [the installation check](../../references/tools.md#check-the-installation) on the target machine.
+All 33 regression tests passed on Linux with JDK 8u472, Maven 3.9.9, and a populated offline cache. Five tests ran Maven. The package tests verified checksums for 34 runtime files and checked 30 Windows binary headers for x86. The tests did not run on Windows. Use [the installation check](https://github.com/seikou00/autoDevDoc/blob/b7fd0bf8ebdbebe66e52abec2dffb689d2d92fe2/references/tools.md#check-the-installation) on the target machine.
 
 ## Example of a verified fix
 

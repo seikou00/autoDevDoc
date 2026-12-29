@@ -1,4 +1,0 @@
-interface:
-  display_name: "Code Simply"
-  short_description: "Simplify Java code and compare original and revised code"
-  default_prompt: "Use $code-simply to review my Java changes without editing files. Show the original and proposed Java code for each finding, explain the benefit, and describe the behavior and trade-offs."

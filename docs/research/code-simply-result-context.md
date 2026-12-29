@@ -1,6 +1,6 @@
 # code-simply 审查结果读取实验
 
-> 历史实验，记录已移除的多代理流程。当前用法见 [Java 技能与离线验证](code-simply-java-offline.md)。
+> 历史实验，记录已移除的多代理流程。当前用法见 [Code Simply](../../code-simply/SKILL.md)。
 
 子代理将完整记录写到 `ROLE.result.json`，正常情况下只在会话中返回文件路径、计数和缺口。`review submit` 由脚本读取并校验，保存为 `ROLE.accepted.json`。主代理现在先用 `review status --brief` 读取全部发现，需要逐项核对时用 `--evidence`。完整报告仍由 `review finish` 生成。
 

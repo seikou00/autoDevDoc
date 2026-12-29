@@ -1,6 +1,6 @@
 # code-simply 指令精简实验
 
-> 历史实验，记录已移除的多代理流程。当前用法见 [Java 技能与离线验证](code-simply-java-offline.md)。
+> 历史实验，记录已移除的多代理流程。当前用法见 [Code Simply](../../code-simply/SKILL.md)。
 
 在同一个无测试的 Java 和 TypeScript 运费样例中，主说明缩短 80.6%，四份实际派发提示词合计缩短 49.8%。精简前后均命中预设的 8 个质量检查点，四维结果首次提交即通过，最终状态均为 `COMPLETE`。这一结论只适用于本次样例。
 
@@ -8,10 +8,10 @@
 
 | 原先的问题 | 现在由谁负责 | 验证方式 |
 | --- | --- | --- |
-| 主说明和公共模板各维护一份五条原则 | [主说明](../../SKILL.md)维护原文，[生成脚本](../../scripts/orchestrator.py)读取后随每份任务发送 | 每份提示词恰好包含一次五条原则。缺少一条时在测量前停止 |
-| 维度表、信号表和复核清单重复描述同一任务 | [四份专项提示词](../../references/prompts/)分别维护检查方法。公共模板只规定取证和结果格式 | 各角色仅收到自身专项规则。保留可读性权重、逐项审查和不限发现数量 |
-| 反复要求人工清点收件、行号、关联和决定 | [流程脚本](../../scripts/orchestrator.py)校验凭据、快照、代理 ID 和完成状态，[结果校验](../../scripts/review_record.py)检查条目、源码引文、关联和处置 | 保留原有校验。主代理仍核实审查范围、证据含义和取舍。脚本无法证明推理正确，只有提供宿主请求记录才可比对实际外发文本 |
-| 默认阅读安装故障、阈值解释及语言范例 | 常规流程只读[命令指南](../../references/tools.md)。按需查[诊断](../../references/diagnostics.md)和[示例](../../references/examples.md) | 在缺少这两份参考文档的临时副本中仍能生成四份任务。交付包包含两份文档 |
+| 主说明和公共模板各维护一份五条原则 | [主说明](https://github.com/seikou00/autoDevDoc/blob/448a684aa159609a11c06207084641f2bb54fa72/SKILL.md)维护原文，[生成脚本](https://github.com/seikou00/autoDevDoc/blob/448a684aa159609a11c06207084641f2bb54fa72/scripts/orchestrator.py)读取后随每份任务发送 | 每份提示词恰好包含一次五条原则。缺少一条时在测量前停止 |
+| 维度表、信号表和复核清单重复描述同一任务 | [四份专项提示词](https://github.com/seikou00/autoDevDoc/tree/448a684aa159609a11c06207084641f2bb54fa72/references/prompts/)分别维护检查方法。公共模板只规定取证和结果格式 | 各角色仅收到自身专项规则。保留可读性权重、逐项审查和不限发现数量 |
+| 反复要求人工清点收件、行号、关联和决定 | [流程脚本](https://github.com/seikou00/autoDevDoc/blob/448a684aa159609a11c06207084641f2bb54fa72/scripts/orchestrator.py)校验凭据、快照、代理 ID 和完成状态，[结果校验](https://github.com/seikou00/autoDevDoc/blob/448a684aa159609a11c06207084641f2bb54fa72/scripts/review_record.py)检查条目、源码引文、关联和处置 | 保留原有校验。主代理仍核实审查范围、证据含义和取舍。脚本无法证明推理正确，只有提供宿主请求记录才可比对实际外发文本 |
+| 默认阅读安装故障、阈值解释及语言范例 | 常规流程只读[命令指南](https://github.com/seikou00/autoDevDoc/blob/448a684aa159609a11c06207084641f2bb54fa72/references/tools.md)。按需查[诊断](https://github.com/seikou00/autoDevDoc/blob/448a684aa159609a11c06207084641f2bb54fa72/references/diagnostics.md)和[示例](https://github.com/seikou00/autoDevDoc/blob/448a684aa159609a11c06207084641f2bb54fa72/references/examples.md) | 在缺少这两份参考文档的临时副本中仍能生成四份任务。交付包包含两份文档 |
 | 行为审查提示词重复嵌入完整模块 JSON | 提示词只列运行状态，审查者从 `metrics.json` 和 `manifest.json` 读取逐模块证据 | 在 1、10、50 个无测试 JS 模块下，旧提示词分别为 1,099、1,333、2,373 词，新版均为 523 词。每组两版清单和指标逐字节相同 |
 
 删除了反问、常见借口、警示语、重复解释和没有新增决策的交付勾选项。保留影响行为和范围的限制，以及子代理独立执行所需的完整上下文。
