@@ -1,0 +1,29 @@
+---
+title: 代码合规审核流程 · code-compliance 评审稿
+---
+flowchart TD
+    rules["系统约束与适用范围<br/>维护者提供 · 看板注入"]
+    changes["本次代码变更<br/>各受影响仓库的实际 diff"]
+    rules --> prepare
+    changes --> prepare
+    prepare["01 · Python 生成审核任务<br/>prepare_review.py<br/>按部署单元匹配变更文件与适用条款，为每项任务编号"]
+    prepare -->|"任务清单 · 文件、条款、任务 ID"| review
+    review["02 · 独立 Reviewer 逐项审核<br/>对照约束原文检查真实 diff 和相关代码<br/>记录证据或说明缺口"]
+    review -->|"审核回执 · 任务 ID、结论、依据"| validate
+    validate["03 · Python 校验审核完整性<br/>validate_review.py<br/>比对清单和回执，检查漏项、重复 ID 和必填字段"]
+    validate --> complete{"回执完整且唯一？"}
+    complete -.->|"否，可补齐 · 仅补审问题项"| review
+    complete -->|"否，无法补齐 · 记录缺口"| report
+    complete -->|"是"| report
+    report["汇总审核报告<br/>优先报告已确认的违规，同时列出所有未核实项"]
+    report --> fail["不符合<br/>已确认违反强制条款"]
+    report --> unknown["无法完整判定<br/>无已确认违规，但约束、回执或证据有缺口"]
+    report --> ok["本次范围内符合<br/>适用强制条款均有证据支持，且无缺口"]
+    classDef python fill:#eff5fc,stroke:#6595d4,color:#1b3759
+    classDef reviewer fill:#edf9f4,stroke:#419a79,color:#174d3e
+    classDef issue fill:#fff1ec,stroke:#ba4930,color:#803427
+    classDef pending fill:#fff7e8,stroke:#bf770c,color:#75470a
+    class prepare,validate python
+    class review,ok reviewer
+    class fail issue
+    class unknown pending
