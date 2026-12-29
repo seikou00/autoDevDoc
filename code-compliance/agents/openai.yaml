@@ -1,0 +1,4 @@
+interface:
+  display_name: "Code Compliance"
+  short_description: "依据看板注入的系统和部署单元约束，逐项审核代码变更并定位违规"
+  default_prompt: "使用 $code-compliance 按看板注入的系统约束只读审核本次代码变更，按部署单元报告违规证据、修复建议和未验证项。"
